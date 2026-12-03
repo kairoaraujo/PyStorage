@@ -3,4 +3,8 @@
 .tox
 build
 dist
-.idea/
+.idea/.venv
+.coverage
+.pytest_cache
+.ruff_cache
+mutants
