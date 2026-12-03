@@ -115,7 +115,8 @@ Upgrading from 0.x
 * ``get_mvn`` gives a list of masking view names in ``output``.
 * ``VMAX(symcli_path)`` requires the path, and ``VMAX.validate_args`` is
   gone.
-* ``VNX.create_dev`` takes its arguments by position, without defaults.
+* ``VNX.create_dev`` requires its first five arguments. Only ``lun_type``
+  keeps a default.
 * ``VNX`` no longer needs a user and a password: without them it uses the
   NAVISECCLI security file that already exists.
 * Python 3.11 or later is required.
@@ -711,11 +712,14 @@ The development tools are the ``dev`` dependency group of ``pyproject.toml``.
 
 .. code-block:: bash
 
-    $ uv sync                      # or: pip install --group dev -e .
+    $ uv sync
     $ uv run ruff check .
     $ uv run coverage run -m pytest
     $ uv run coverage report       # fails under 100% of lines and branches
     $ uv run mutmut run            # mutation testing; CI fails under 95%
+
+Without uv, run ``pip install --group dev -e .`` and drop ``uv run`` from the
+commands above.
 
 Ruff also holds the code to current Python idioms (f-strings, ``pathlib``,
 sorted imports), and public functions carry return annotations.
