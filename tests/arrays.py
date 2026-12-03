@@ -38,6 +38,7 @@ class ArrayTestCase(unittest.TestCase):
         self.addCleanup(lambda: (os.environ.clear(), os.environ.update(saved)))
         os.environ['FAKECLI_STATE'] = self.home
         os.environ.pop('FAKECLI_PASSWORD', None)
+        os.environ.pop('FAKECLI_DOWN', None)
 
     def commands(self):
         """Every command line the vendor programs received, oldest first."""

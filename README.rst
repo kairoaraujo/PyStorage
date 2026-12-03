@@ -62,12 +62,38 @@ Download the package on https://pypi.python.org/pypi/PyStorage/
 Using
 =====
 
+* Result_
+
 * EMC.VMAX_
 
 * EMC.VNX_
 
 * IBM.DS8K_
 
+
+.. _Result:
+
+Result
+------
+
+Every method returns a ``pystorage.Result``, a tuple of three fields with
+the same shape whether the command worked or not:
+
+* ``code``: 0 when it worked. Otherwise the return code of the vendor
+  program, or 1 when PyStorage refused the call or could not read the answer.
+* ``output``: what was asked for. The text the program printed, or the name
+  or list a ``get_*`` method read from it.
+* ``error``: why it failed.
+
+>>> found = my_ds8k.get_volgrpid('10234567890abcde')
+>>> if found.ok:
+...     print(found.output)
+... else:
+...     print(found.code, found.error)
+V334
+
+The VNX class asks the second storage processor when a command that only
+reads fails on the first. A command that changes the array is sent once.
 
 .. _EMC.VMAX:
 
@@ -91,7 +117,7 @@ For more information consult the EMC documentation.
 
 List all Storages Disk available.
 
-returns array [return code, output]
+returns a Result
 
 >>> print(my_vmax.list()[1])
                                 S Y M M E T R I X
@@ -113,7 +139,7 @@ returns array [return code, output]
 
 List all Pools from specific storage SID.
 
-returns array [return code, output]
+returns a Result
 
 >>> print(my_vmax.lspools(108)[1])
 Symmetrix ID: 000000000108
@@ -138,7 +164,7 @@ Tracks                           2380882128 1835867964  545014164   22    0
 
 Get Initial Group Name full output by the WWN.
 
-returns array [return code, output]
+returns a Result
 
 >>> print(my_vmax.ign('108', '10:23:45:67:89:0A:BC:DE')[1])
 Symmetrix ID          : 000000000108
@@ -152,7 +178,7 @@ IG_LNXDBSRV001
 
 Get Initial Group Name, only the Initial Group Name.
 
-returns array [return code, output]
+returns a Result
 
 >>> print(my_vmax.get_ign('108', '10:23:45:67:89:0A:BC:DE')[1])
 IG_LNXDBSRV001
@@ -163,7 +189,7 @@ IG_LNXDBSRV001
 
 Get the Mask View Names with full informations using the Initiator Group Name.
 
-returns array [return code, output]
+returns a Result
 
 >>> print(my_vmax.get_mvn('108', 'IG_DBSERVER_LINUX')[1])
 Symmetrix ID          : 000000000108
@@ -190,10 +216,10 @@ Group last update time  : 12:46:36 PM on Tue Dec 09,2014
 
 Get Mask View Name by the Initial Group Name.
 
-returns array [return code, output]
+returns a Result
 
->>> print(my_vmax.get_mvn('108', 'IG_DBSERVER_LINUX')[1:])
-MV_LNXDBSRV001
+>>> print(my_vmax.get_mvn('108', 'IG_DBSERVER_LINUX').output)
+['MV_LNXDBSRV001']
 
 
 
@@ -201,7 +227,7 @@ MV_LNXDBSRV001
 
 Get the full Storage Group Name information by the Mask View Name.
 
-returns array [return code, output]
+returns a Result
 
 >>> print(my_vmax.sgn('168', 'MV_LNXDBSRV001')[1])
 Symmetrix ID                : 000000000108
@@ -241,7 +267,7 @@ Total Capacity                                              12
 
 Get the Storage Group Name by the Mask View Name
 
-returns array [return code, output]
+returns a Result
 
 >>> print(my_vmax.get_sgn('108', 'MV_LNXDBSRV001')[1])
 SG_LNXDBSRV001
@@ -252,7 +278,7 @@ SG_LNXDBSRV001
 
 Create and add LUN to Storage Group Name.
 
-return array [return code, output]
+returns a Result
 
 >>> my_vmax.create_dev('168', 2, '50', '0', 'regular','MYPOOLSAS02',
 'SG_LNXDBSRV001' 'prepare')
@@ -287,11 +313,7 @@ Class EMC.VNX() works with EMC VNX.
 Is necessary a NAVISECCLI installed and working well with your environment.
 For more information consult the EMC documentation.
 
-All returns are:
-
-If return code is 0: [return code, data]
-
-If return code is different of 0: [return code, 'data error', 'data'
+Every method returns a Result_.
 
 * Importing and initializing
 
@@ -554,7 +576,7 @@ http://www-01.ibm.com/support/knowledgecenter/#!/STUVMB/com.ibm.storage.ssic.hel
 
 List all available pools, full output.
 
-return [return code, output]
+returns a Result
 
 >>> print(my_ds8k.lsextpool()[1])
 Date/Time: January 21, 2016 10:34:07 AM BRST IBM DSCLI Version: 7.7.5.61 DS: IBM.2107-82BWXYZ

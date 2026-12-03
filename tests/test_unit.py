@@ -1,41 +1,24 @@
+import os
 import subprocess
 import sys
 import unittest
 from unittest import mock
 
 import pystorage
+from pystorage import Result
 from pystorage import calc
 from pystorage import runsub
 
-# Sample output of the vendor commands. The DSCLI and SYMCLI samples are
-# the README's; the storage group follows the layout get_hlu_stggroup reads.
-LSHOSTCONNECT = (
-    'Date/Time: January 21, 2016 10:36:55 AM BRST IBM DSCLI Version: '
-    '7.7.5.61 DS: IBM.2107-82BWXYZ\n'
-    'Name                 ID   WWPN             HostType  Profile'
-    '            portgrp volgrpID ESSIOport\n'
-    '=========================================================='
-    '========================================\n'
-    'LNXDBSRV001_TESTS    03DB 10234567890ABCDE LinuxRHEL Intel - Linux '
-    'RHEL       0 V334     all\n')
+FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        'fixtures')
+REFUSED = Result(1, '', 'refused')
 
-SYMACCESS_IGN = (
-    'Symmetrix ID          : 000000000108\n'
-    'Initiator Group Name\n'
-    '--------------------\n'
-    'IG_LNXDBSRV001\n'
-    '\n')
 
-STORAGEGROUP = (
-    'Storage Group Name:    SG_SERVER_DB2\n'
-    'HLU/ALU Pairs:\n'
-    '\n'
-    '  HLU Number     ALU Number\n'
-    '  ----------     ----------\n'
-    '    0               100\n'
-    '    1               101\n'
-    '\n'
-    'Shareable:             YES\n')
+def sample(name):
+    """Sample output of a vendor command, taken from the README."""
+
+    with open(os.path.join(FIXTURES, name + '.txt')) as text:
+        return text.read()
 
 
 def answers(*results):
@@ -44,545 +27,556 @@ def answers(*results):
     return mock.patch.object(runsub, 'cmd', side_effect=list(results))
 
 
-class TestCalc(unittest.TestCase):
-
-    def test_sizes_from_the_documented_samples(self):
-        self.assertEqual(calc.gb2cyl(5), 5 * 1093)
-        self.assertEqual(calc.gb2cyl(10), 10924)
-        self.assertEqual(calc.gb2cyl(15), 10924 + 5 * 1093)
-        self.assertEqual(calc.gb2cyl(23), 2 * 10924 + 3 * 1093)
-        self.assertEqual(calc.gb2cyl(50), 54620)
-        self.assertEqual(calc.gb2cyl(53), 54620 + 3 * 1093)
-        self.assertEqual(calc.gb2cyl(75), 54620 + 2 * 10924 + 5 * 1093)
-
-    def test_cylinders_are_whole_numbers(self):
-        for size in range(1, 200):
-            self.assertIsInstance(calc.gb2cyl(size), int)
-
-
-class TestRunsub(unittest.TestCase):
-
-    def test_success_and_failure_shapes(self):
-        ok = runsub.cmd([sys.executable, '-c', 'print("out")'])
-        self.assertEqual(ok, (0, 'out\n'))
-
-        # -S keeps a warning from the interpreter's own site packages out
-        # of the error output.
-        failed = runsub.cmd([
-            sys.executable, '-S', '-c',
-            'import sys; print("out"); sys.stderr.write("err"); sys.exit(3)'])
-        self.assertEqual(failed, (3, 'err', 'out\n'))
-
-    def test_an_argument_is_never_read_by_a_shell(self):
-        out = runsub.cmd([sys.executable, '-c',
-                          'import sys; print(sys.argv[1:])',
-                          'a b; echo $HOME `id`'])
-        self.assertEqual(out, (0, "['a b; echo $HOME `id`']\n"))
-
-    def test_a_command_that_never_answers_is_an_error(self):
-        with mock.patch.object(runsub, 'TIMEOUT', 0.2):
-            out = runsub.cmd([sys.executable, '-c',
-                              'import time; time.sleep(30)'])
-        self.assertEqual(out[0], 124)
-        self.assertEqual(len(out), 3)
-
-
-class TestDS8K(unittest.TestCase):
-
-    def setUp(self):
-        self.ds8k = pystorage.DS8K('/opt/ibm/dscli/dscli', '/profile wxyz')
-
-    def test_host_fields(self):
-        with answers((0, LSHOSTCONNECT), (0, LSHOSTCONNECT),
-                     (0, LSHOSTCONNECT)) as cmd:
-            self.assertEqual(self.ds8k.get_hostname('10234567890abcde'),
-                             (0, 'LNXDBSRV001_TESTS'))
-            self.assertEqual(self.ds8k.get_id('10234567890abcde'),
-                             (0, '03DB'))
-            self.assertEqual(self.ds8k.get_volgrpid('10234567890abcde'),
-                             (0, 'V334'))
-        self.assertEqual(cmd.call_args[0][0], [
-            '/opt/ibm/dscli/dscli', '-cfg', '/profile wxyz',
-            'lshostconnect', '-wwpn', '10234567890abcde'])
-
-    def test_no_host_and_short_output(self):
-        with answers((0, 'Date/Time: now\nCMUC00234I lshostconnect: No '
-                         'host connection found.\n')):
-            self.assertEqual(self.ds8k.get_hostname('00')[0], 3)
-        with answers((0, 'Date/Time: now\n')):
-            self.assertEqual(self.ds8k.get_hostname('00')[0], 1)
-        with answers((2, 'dscli: not connected', '')):
-            self.assertEqual(self.ds8k.get_hostname('00'),
-                             (2, 'dscli: not connected', ''))
-
-    def test_mkfbvol_and_chvolgrp(self):
-        with answers((0, ''), (0, '')) as cmd:
-            self.ds8k.mkfbvol('P1', 50, 'DB', 'V334', '0101-0103')
-            self.ds8k.chvolgrp('0101-0103', 'V335')
-        self.assertEqual(cmd.call_args_list[0][0][0][3:], [
-            'mkfbvol', '-extpool', 'P1', '-cap', '50', '-name', 'DB_#h',
-            '-eam', 'rotateexts', '-sam', 'ese', '-volgrp', 'V334',
-            '0101-0103'])
-        self.assertEqual(cmd.call_args_list[1][0][0][3:], [
-            'chvolgrp', '-action', 'add', '-volume', '0101-0103', 'V335'])
-
-    def test_optional_arguments(self):
-        with answers((0, '')) as cmd:
-            self.ds8k.lsfbvol('-volgrp V334')
-        self.assertEqual(cmd.call_args[0][0][3:],
-                         ['lsfbvol', '-volgrp', 'V334'])
-
-    def test_representation(self):
-        self.assertEqual(repr(self.ds8k), '<pystorage.IBM.DS8K>')
-
-
-class TestVMAX(unittest.TestCase):
-
-    def setUp(self):
-        self.vmax = pystorage.VMAX('/opt/emc/SYMCLI/bin')
-
-    def test_the_symcli_path_is_required(self):
-        with answers() as cmd:
-            self.assertEqual(pystorage.VMAX().lspools('108'),
-                             [1, 'The symcli path is required'])
-        cmd.assert_not_called()
-
-    def test_get_ign(self):
-        with answers((0, SYMACCESS_IGN)) as cmd:
-            self.assertEqual(
-                self.vmax.get_ign('108', '10:23:45:67:89:0A:BC:DE'),
-                (0, 'IG_LNXDBSRV001'))
-        self.assertEqual(cmd.call_args[0][0], [
-            '/opt/emc/SYMCLI/bin/symaccess', '-sid', '108', '-type', 'init',
-            'list', '-wwn', '10:23:45:67:89:0A:BC:DE'])
-
-    def test_create_dev(self):
-        with answers((0, '')) as cmd:
-            self.vmax.create_dev('108', 2, 15, 0, 'regular', 'MYPOOLSAS01',
-                                 'SG_LNXDBSRV001', 'commit')
-        self.assertEqual(cmd.call_args[0][0], [
-            '/opt/emc/SYMCLI/bin/symconfigure', '-sid', '108', '-cmd',
-            'create dev count=2, size=16389 CYL, emulation=FBA , '
-            'config=TDEV , binding to pool=MYPOOLSAS01, '
-            'sg=SG_LNXDBSRV001 ;', 'commit', '-v', '-nop'])
-
-    def test_create_dev_refuses_a_name_that_adds_a_statement(self):
-        with answers() as cmd:
-            out = self.vmax.create_dev('108', 1, 10, 0, 'regular',
-                                       'POOL; delete dev 0A1', 'SG')
-        self.assertEqual(out[0], 1)
-        cmd.assert_not_called()
-
-    def test_representation(self):
-        self.assertEqual(repr(self.vmax), '<pystorage.EMC.VMAX>')
-
-    def test_every_lookup_needs_the_symcli_path(self):
-        vmax = pystorage.VMAX()
-        with answers() as cmd:
-            for lookup in (vmax.ign, vmax.get_ign, vmax.get_mvn, vmax.sgn,
-                           vmax.get_sgn):
-                self.assertEqual(lookup('108', 'NAME'),
-                                 [1, 'The symcli path is required'])
-            self.assertEqual(
-                vmax.create_dev('108', 1, 10, 0, 'regular', 'POOL', 'SG'),
-                [1, 'The symcli path is required'])
-        cmd.assert_not_called()
-
-    def test_create_dev_refuses_an_unknown_action_or_type(self):
-        with answers() as cmd:
-            self.assertEqual(
-                self.vmax.create_dev('108', 1, 10, 0, 'regular', 'POOL',
-                                     'SG', 'apply'),
-                [1, 'The parameter action need to be prepare or commit.'])
-            self.assertEqual(
-                self.vmax.create_dev('108', 1, 10, 0, 'thick', 'POOL', 'SG'),
-                [1, 'argument dev_type is not valid. use: meta or regular'])
-            self.assertEqual(
-                self.vmax.create_dev('108', 1, 10, 0, 'regular', 'POOL',
-                                     'SG, sg=OTHER')[0], 1)
-        cmd.assert_not_called()
-
-    def test_create_meta_dev(self):
-        with answers((0, '')) as cmd:
-            self.vmax.create_dev(108, '4', '100', '25', 'meta', 'POOL.1',
-                                 'SG-1')
-        self.assertEqual(cmd.call_args[0][0], [
-            '/opt/emc/SYMCLI/bin/symconfigure', '-sid', '108', '-cmd',
-            'create dev count=4, size=109240 CYL, emulation=FBA, '
-            'config=TDEV, meta_member_size=27313 CYL, meta_config=striped, '
-            'binding to pool=POOL.1, sg=SG-1 ;', 'prepare', '-v', '-nop'])
-
-
-class TestVNX(unittest.TestCase):
-
-    def test_wwn(self):
-        vnx = pystorage.VNX('naviseccli', '10.0.0.1')
-        self.assertEqual(vnx._validate_wwn('10234567890abcde'),
-                         (0, '10:23:45:67:89:0A:BC:DE'))
-        self.assertEqual(vnx._validate_wwn('10:23:45:67:89:0a:bc:de'),
-                         (0, '10:23:45:67:89:0A:BC:DE'))
-        self.assertEqual(vnx._validate_wwn('1023')[0], 1)
-        self.assertEqual(vnx._validate_wwn('zz234567890abcde')[0], 1)
-        self.assertEqual(vnx._validate_wwn('10234567890abcde00')[0], 1)
-        self.assertEqual(vnx._validate_wwn('1023')[1], 'Invalid WWN: 1023')
-
-    def test_representation(self):
-        self.assertEqual(repr(pystorage.VNX()), '<pystorage.EMC.VNX>')
-
-    def test_a_bad_wwn_is_refused_before_the_array_is_asked(self):
-        vnx = pystorage.VNX('naviseccli', '10.0.0.1')
-        with answers() as cmd:
-            self.assertEqual(vnx.get_hostname('1023'),
-                             (1, 'Invalid WWN: 1023'))
-            self.assertEqual(vnx.get_stggroup('1023'),
-                             (1, 'Invalid WWN: 1023'))
-        cmd.assert_not_called()
-
-    def test_a_failed_port_list_is_passed_on(self):
-        vnx = pystorage.VNX('naviseccli', '10.0.0.1')
-        failure = (1, 'Could not connect', '')
-        with answers(failure, failure):
-            self.assertEqual(vnx.get_hostname('10234567890abcde'), failure)
-            self.assertEqual(vnx.get_stggroup('10234567890abcde'), failure)
-        with answers(failure):
-            self.assertEqual(vnx.pool_list(), failure)
-
-    def test_a_host_is_read_from_its_own_block_only(self):
-        vnx = pystorage.VNX('naviseccli', '10.0.0.1')
-        ports = ('Information about each HBA:\n'
-                 'HBA UID:  AA:AA:AA:AA:AA:AA:AA:AA:10:23:45:67:89:0A:BC:DE\n'
-                 'Server Name:             FIRST\n'
-                 '    StorageGroup Name:     SG_FIRST\n'
-                 'Information about each HBA:\n'
-                 'HBA UID:  BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB:BB\n'
-                 'Server Name:             SECOND\n'
-                 '    StorageGroup Name:     SG_SECOND\n')
-        with answers((0, ports), (0, ports)):
-            self.assertEqual(vnx.get_hostname('10234567890abcde'),
-                             (0, 'FIRST'))
-            self.assertEqual(vnx.get_stggroup('10234567890abcde'),
-                             (0, 'SG_FIRST'))
-
-    def test_no_credentials_means_no_security_command(self):
-        vnx = pystorage.VNX('naviseccli', '10.0.0.1')
-        with answers((0, 'Pool Name:  P1SAS600K15\n')) as cmd:
-            self.assertEqual(vnx.pool_list(), (0, ['P1SAS600K15']))
-        self.assertEqual(cmd.call_count, 1)
-
-    def test_the_password_is_only_given_to_the_security_command(self):
-        vnx = pystorage.VNX('naviseccli', '10.0.0.1', '10.0.0.2',
-                            user='operator', password='not-a-real-one')
-        with answers((0, ''), (0, ''), (0, '')) as cmd:
-            vnx.mapping_dev('SG SERVER DB2', '7', '103')
-        commands = [call[0][0] for call in cmd.call_args_list]
-        self.assertEqual([c[2] for c in commands[:2]],
-                         ['10.0.0.1', '10.0.0.2'])
-        self.assertEqual(commands[2], [
-            'naviseccli', '-h', '10.0.0.1', 'storagegroup', '-addhlu',
-            '-gname', 'SG SERVER DB2', '-hlu', '7', '-alu', '103'])
-
-    def test_get_luns(self):
-        vnx = pystorage.VNX('naviseccli', '10.0.0.1')
-        with answers((0, 'Pool Name:  P1\nLUNs:  103, 7, 21\n')):
-            self.assertEqual(vnx.get_luns('P1'), (0, ['7', '21', '103']))
-        with answers((1, 'Could not connect', '')):
-            self.assertEqual(vnx.get_luns('P1'),
-                             (1, 'Could not connect', ''))
-        with answers((0, 'Pool Name:  P1\nLUNs:  \n')):
-            self.assertEqual(vnx.get_luns('P1'),
-                             (1, "No LUNs founds in Storage Pool 'P1'"))
-        with answers((0, 'Pool Name:  P1\n')) as cmd:
-            self.assertEqual(vnx.get_luns('P 1')[0], 1)
-        self.assertEqual(cmd.call_args[0][0], [
-            'naviseccli', '-h', '10.0.0.1', 'storagepool', '-list', '-name',
-            'P 1'])
-
-    def test_get_hlu_stggroup(self):
-        vnx = pystorage.VNX('naviseccli', '10.0.0.1')
-        with answers((0, STORAGEGROUP)):
-            self.assertEqual(vnx.get_hlu_stggroup('SG_SERVER_DB2'),
-                             (0, ['0', '1']))
-        with answers((0, 'Storage Group Name:    SG_EMPTY\n')):
-            self.assertEqual(vnx.get_hlu_stggroup('SG_EMPTY'), (0, []))
-        with answers((1, 'The group name or UID does not match', '')):
-            self.assertEqual(vnx.get_hlu_stggroup('NONE')[0], 1)
-        # The table can be the last thing in the output.
-        with answers((0, STORAGEGROUP.split('\nShareable')[0].rstrip())):
-            self.assertEqual(vnx.get_hlu_stggroup('SG_SERVER_DB2'),
-                             (0, ['0', '1']))
-
-    def test_create_dev_uses_the_first_address(self):
-        vnx = pystorage.VNX('naviseccli', '10.0.0.1')
-        with answers((0, '')) as cmd:
-            vnx.create_dev(lun_size=50, pool_name='Pool 1', lu='103',
-                           lun_name='DB2_LUN_103')
-        self.assertEqual(cmd.call_args[0][0], [
-            'naviseccli', '-h', '10.0.0.1', 'lun', '-create', '-type',
-            'NonThin', '-capacity', '50', '-sq', 'gb', '-poolName',
-            'Pool 1', '-aa', '1', '-l', '103', '-name', 'DB2_LUN_103'])
-        with answers((0, '')) as cmd:
-            vnx.create_dev('10.0.0.2', 50, 'P1', 103, 'DB2', lun_type='Thin')
-        self.assertEqual(cmd.call_args[0][0][:7], [
-            'naviseccli', '-h', '10.0.0.2', 'lun', '-create', '-type',
-            'Thin'])
-
-    def test_show_commands(self):
-        vnx = pystorage.VNX('naviseccli', '10.0.0.1')
-        with answers((0, 'lun'), (0, 'group'), (0, 'ports')) as cmd:
-            self.assertEqual(vnx.show_lun(3), (0, 'lun'))
-            self.assertEqual(vnx.show_stggroup('SG 1'), (0, 'group'))
-            self.assertEqual(vnx.port_list_all(), (0, 'ports'))
-        self.assertEqual([call[0][0][3:] for call in cmd.call_args_list], [
-            ['lun', '-list', '-l', '3'],
-            ['storagegroup', '-list', '-gname', 'SG 1'],
-            ['port', '-list']])
-
-
-
 def sent(cmd):
     """The command lines a stand-in for runsub.cmd was given."""
 
     return [call[0][0] for call in cmd.call_args_list]
 
 
-class TestCalcTable(unittest.TestCase):
+class TestResult(unittest.TestCase):
 
-    def test_every_size_follows_the_documented_rule(self):
-        for size in range(1, 201):
-            fifties, rest = divmod(size, 50)
-            tens, units = divmod(rest, 10)
-            self.assertEqual(
-                calc.gb2cyl(size),
-                fifties * 54620 + tens * 10924 + units * 1093, size)
+    def test_shape(self):
+        self.assertEqual(Result(0), (0, '', ''))
+        self.assertTrue(Result(0, 'out').ok)
+        self.assertFalse(Result(2, 'out', 'err').ok)
+        code, output, error = Result(2, 'out', 'err')
+        self.assertEqual((code, output, error), (2, 'out', 'err'))
+        self.assertIs(pystorage.Result, runsub.Result)
 
 
-class TestRunsubTimeout(unittest.TestCase):
+class TestCalc(unittest.TestCase):
 
-    def test_the_message_names_the_program_and_the_wait(self):
+    def test_sizes(self):
+        # Computed with the release before the function was rewritten.
+        expected = {1: 1093, 5: 5465, 9: 9837, 10: 10924, 11: 12017,
+                    15: 16389, 19: 20761, 20: 21848, 23: 25127, 49: 53533,
+                    50: 54620, 51: 55713, 53: 57899, 59: 64457, 60: 65544,
+                    75: 81933, 99: 108153, 100: 109240, 110: 120164,
+                    123: 134367, 150: 163860, 200: 218480}
+        for size, cylinders in expected.items():
+            self.assertEqual(calc.gb2cyl(size), cylinders, size)
+        self.assertEqual(calc.gb2cyl(0), 0)
+
+
+class TestRunsub(unittest.TestCase):
+
+    def test_success_and_failure(self):
+        # -S keeps a warning from the interpreter's own site packages out
+        # of the error output.
+        self.assertEqual(
+            runsub.cmd([sys.executable, '-S', '-c', 'print("out")']),
+            (0, 'out\n', ''))
+
+        failed = runsub.cmd([
+            sys.executable, '-S', '-c',
+            'import sys; print("out"); sys.stderr.write("err"); sys.exit(3)'])
+        self.assertEqual(failed, (3, 'out\n', 'err'))
+        self.assertIsInstance(failed, Result)
+
+    def test_an_argument_is_never_read_by_a_shell(self):
+        out = runsub.cmd([sys.executable, '-c',
+                          'import sys; print(sys.argv[1:])',
+                          'a b; echo $HOME `id`'])
+        self.assertEqual(out.output, "['a b; echo $HOME `id`']\n")
+
+    def test_a_command_that_never_answers_is_an_error(self):
         with mock.patch.object(runsub, 'TIMEOUT', 0.2):
             out = runsub.cmd([sys.executable, '-c',
                               'import time; time.sleep(30)'])
         self.assertEqual(out, (
-            124, 'No answer after 0.2 seconds: ' + sys.executable, ''))
+            124, '', 'No answer after 0.2 seconds: ' + sys.executable))
 
     def test_the_default_wait(self):
         self.assertEqual(runsub.TIMEOUT, 600)
         with mock.patch.object(subprocess, 'run') as run:
-            run.return_value = mock.Mock(returncode=0, stdout='o', stderr='')
-            self.assertEqual(runsub.cmd(['cli']), (0, 'o'))
-        run.assert_called_once_with(
-            ['cli'], universal_newlines=True, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, timeout=600)
+            run.return_value = mock.Mock(returncode=0, stdout='o', stderr='e')
+            self.assertEqual(runsub.cmd(['cli']), (0, 'o', 'e'))
+        run.assert_called_once_with(['cli'], text=True, capture_output=True,
+                                    timeout=600)
 
 
-class TestDS8KCommands(unittest.TestCase):
+class TestDS8K(unittest.TestCase):
 
     def setUp(self):
-        self.ds8k = pystorage.DS8K('dscli', 'profile')
-        self.base = ['dscli', '-cfg', 'profile']
+        self.ds8k = pystorage.DS8K('dscli', '/profile wxyz')
+        self.base = ['dscli', '-cfg', '/profile wxyz']
+        self.hosts = Result(0, sample('lshostconnect'))
 
     def test_attributes(self):
+        self.assertEqual(repr(self.ds8k), '<pystorage.IBM.DS8K>')
         self.assertEqual(self.ds8k.dscli_bin, 'dscli')
-        self.assertEqual(self.ds8k.dscli_profile, 'profile')
+        self.assertEqual(self.ds8k.dscli_profile, '/profile wxyz')
         self.assertEqual(self.ds8k.base_cmd, self.base)
 
-    def test_defaults(self):
-        with answers(*[(0, LSHOSTCONNECT)] * 6) as cmd:
+    def test_host_fields(self):
+        with answers(self.hosts, self.hosts, self.hosts) as cmd:
+            self.assertEqual(self.ds8k.get_hostname('10234567890abcde'),
+                             (0, 'LNXDBSRV001_TESTS', ''))
+            self.assertEqual(self.ds8k.get_id('10234567890abcde'),
+                             (0, '03DB', ''))
+            self.assertEqual(self.ds8k.get_volgrpid('10234567890ABCDE'),
+                             (0, 'V334', ''))
+        self.assertEqual(sent(cmd)[0], self.base + [
+            'lshostconnect', '-wwpn', '10234567890abcde'])
+
+    def test_the_row_is_chosen_by_its_wwpn(self):
+        lines = sample('lshostconnect').split('\n')
+        other = lines[3].replace('LNXDBSRV001_TESTS', 'OTHER_HOST       ') \
+            .replace('10234567890ABCDE', 'FFFFFFFFFFFFFFFF') \
+            .replace('V334', 'V999')
+        table = '\n'.join(lines[:3] + [other, lines[3], ''])
+        with answers(Result(0, table), Result(0, table)):
+            self.assertEqual(self.ds8k.get_volgrpid('10234567890abcde'),
+                             (0, 'V334', ''))
+            self.assertEqual(self.ds8k.get_hostname('ffffffffffffffff'),
+                             (0, 'OTHER_HOST', ''))
+
+    def test_a_value_with_spaces_does_not_shift_the_columns(self):
+        self.assertEqual(
+            pystorage.IBM.ds8k._table(sample('lshostconnect')),
+            [{'Name': 'LNXDBSRV001_TESTS', 'ID': '03DB',
+              'WWPN': '10234567890ABCDE', 'HostType': 'LinuxRHEL',
+              'Profile': 'Intel - Linux RHEL', 'portgrp': '0',
+              'volgrpID': 'V334', 'ESSIOport': 'all'}])
+        self.assertEqual(pystorage.IBM.ds8k._table('====\nrow\n'), [])
+        self.assertEqual(
+            pystorage.IBM.ds8k._table('ID   Name\n=========\n01   A B'),
+            [{'ID': '01', 'Name': 'A B'}])
+        self.assertEqual(pystorage.IBM.ds8k._table('no table'), [])
+
+    def test_no_host_and_unreadable_output(self):
+        no_host = 'Date/Time: now\nCMUC00234I lshostconnect: No host.\n'
+        with answers(Result(0, no_host)):
+            self.assertEqual(self.ds8k.get_hostname('00'), (
+                3, no_host, 'No host connection has the WWPN 00.'))
+        with answers(Result(0, 'Date/Time: now\n')):
+            self.assertEqual(self.ds8k.get_hostname('00'), (
+                1, 'Date/Time: now\n', 'Unexpected lshostconnect output'))
+        # A table without the column asked for is not read by position.
+        headless = sample('lshostconnect').replace('volgrpID', 'other   ')
+        with answers(Result(0, headless)):
+            self.assertEqual(self.ds8k.get_volgrpid('10234567890abcde').code,
+                             1)
+        with answers(Result(0, 'ID   Name\n=========\n01   A\n')):
+            self.assertEqual(self.ds8k.get_hostname('01').code, 1)
+        with answers(Result(2, '', 'dscli: not connected')):
+            self.assertEqual(self.ds8k.get_hostname('00'),
+                             (2, '', 'dscli: not connected'))
+
+    def test_listings(self):
+        with answers(*[Result(0)] * 6) as cmd:
             self.ds8k.lsextpool()
+            self.ds8k.lsextpool('-l -fmt default')
             self.ds8k.lsfbvol()
+            self.ds8k.lsfbvol('-volgrp V334')
             self.ds8k.lshostconnect()
-            self.ds8k.get_hostname()
-            self.ds8k.get_id()
-            self.ds8k.get_volgrpid()
+            self.ds8k.lshostconnect(1234)
         self.assertEqual(sent(cmd), [
             self.base + ['lsextpool'],
-            self.base + ['lsfbvol'],
-            self.base + ['lshostconnect'],
-            self.base + ['lshostconnect', '-wwpn', ''],
-            self.base + ['lshostconnect', '-wwpn', ''],
-            self.base + ['lshostconnect', '-wwpn', '']])
-
-    def test_arguments(self):
-        with answers((0, ''), (0, LSHOSTCONNECT)) as cmd:
-            self.ds8k.lsextpool('-l -fmt default')
-            self.assertEqual(self.ds8k.get_id(1234), (0, '03DB'))
-        self.assertEqual(sent(cmd), [
             self.base + ['lsextpool', '-l', '-fmt', 'default'],
+            self.base + ['lsfbvol'],
+            self.base + ['lsfbvol', '-volgrp', 'V334'],
+            self.base + ['lshostconnect'],
             self.base + ['lshostconnect', '-wwpn', '1234']])
 
-    def test_no_host_is_told_from_other_output(self):
-        no_host = 'Date/Time: now\nCMUC00234I lshostconnect: No host'
-        self.assertEqual(self.ds8k._check_internal_rc((0, no_host)),
-                         [3, no_host])
-        self.assertEqual(self.ds8k._check_internal_rc((0, 'CMUC00234I')),
-                         (0, 'CMUC00234I'))
-        with answers((0, 'one line')):
-            self.assertEqual(self.ds8k.get_hostname('00'), [
-                1, 'Unexpected lshostconnect output', 'one line'])
+    def test_mkfbvol_and_chvolgrp(self):
+        with answers(Result(0), Result(0), Result(0, 'done')) as cmd:
+            self.ds8k.mkfbvol('P1', 50, 'DB', 'V334', '0101-0103')
+            self.ds8k.mkfbvol('P1', 50, 'DB', 'V334', '0100 0101')
+            self.assertEqual(self.ds8k.chvolgrp('0101-0103', 'V335'),
+                             (0, 'done', ''))
+        self.assertEqual(sent(cmd), [
+            self.base + [
+                'mkfbvol', '-extpool', 'P1', '-cap', '50', '-name', 'DB_#h',
+                '-eam', 'rotateexts', '-sam', 'ese', '-volgrp', 'V334',
+                '0101-0103'],
+            self.base + [
+                'mkfbvol', '-extpool', 'P1', '-cap', '50', '-name', 'DB_#h',
+                '-eam', 'rotateexts', '-sam', 'ese', '-volgrp', 'V334',
+                '0100', '0101'],
+            self.base + ['chvolgrp', '-action', 'add', '-volume',
+                         '0101-0103', 'V335']])
+
+    def test_required_arguments(self):
+        for call in (self.ds8k.get_hostname, self.ds8k.get_id,
+                     self.ds8k.get_volgrpid, self.ds8k.mkfbvol,
+                     self.ds8k.chvolgrp):
+            with self.assertRaises(TypeError):
+                call()
 
 
-class TestVMAXCommands(unittest.TestCase):
+class TestVMAX(unittest.TestCase):
 
     def setUp(self):
         self.vmax = pystorage.VMAX('/symcli')
 
-    def test_defaults(self):
-        self.assertEqual(pystorage.VMAX().symcli_path, '')
-        self.assertEqual(pystorage.VMAX().validate_args(),
-                         'The symcli path is required')
-        self.assertIsNone(self.vmax.validate_args())
-        with answers(*[(1, 'refused', '')] * 8) as cmd:
-            self.vmax.list()
-            self.vmax.lspools()
-            self.vmax.ign()
-            self.vmax.get_ign()
-            self.vmax.mvn()
-            self.vmax.get_mvn()
-            self.vmax.sgn()
-            self.vmax.get_sgn()
-        self.assertEqual(sent(cmd), [
-            ['/symcli/symcfg', 'list'],
-            ['/symcli/symcfg', '-sid', '', 'list', '-pool'],
-            ['/symcli/symaccess', '-sid', '', '-type', 'init', 'list',
-             '-wwn', ''],
-            ['/symcli/symaccess', '-sid', '', '-type', 'init', 'list',
-             '-wwn', ''],
-            ['/symcli/symaccess', '-sid', '', '-type', 'init', 'show', ''],
-            ['/symcli/symaccess', '-sid', '', '-type', 'init', 'show', ''],
-            ['/symcli/symaccess', '-sid', '', 'show', 'view', ''],
-            ['/symcli/symaccess', '-sid', '', 'show', 'view', '']])
+    def test_attributes(self):
+        self.assertEqual(repr(self.vmax), '<pystorage.EMC.VMAX>')
+        self.assertEqual(self.vmax.symcli_path, '/symcli')
+        with self.assertRaises(TypeError):
+            pystorage.VMAX()
 
-    def test_arguments(self):
-        with answers(*[(1, 'refused', '')] * 4) as cmd:
+    def test_commands(self):
+        with answers(*[REFUSED] * 9) as cmd:
+            self.vmax.list()
+            self.vmax.lspools(108)
             self.vmax.lspools(108, '-thin -gb')
             self.vmax.ign(108, 1023)
+            self.vmax.get_ign(108, 1023)
             self.vmax.mvn(108, 'IG')
+            self.vmax.get_mvn(108, 'IG')
             self.vmax.sgn(108, 'MV')
+            self.assertEqual(self.vmax.get_sgn(108, 'MV'), REFUSED)
         self.assertEqual(sent(cmd), [
+            ['/symcli/symcfg', 'list'],
+            ['/symcli/symcfg', '-sid', '108', 'list', '-pool'],
             ['/symcli/symcfg', '-sid', '108', 'list', '-pool', '-thin',
              '-gb'],
             ['/symcli/symaccess', '-sid', '108', '-type', 'init', 'list',
              '-wwn', '1023'],
+            ['/symcli/symaccess', '-sid', '108', '-type', 'init', 'list',
+             '-wwn', '1023'],
             ['/symcli/symaccess', '-sid', '108', '-type', 'init', 'show',
              'IG'],
+            ['/symcli/symaccess', '-sid', '108', '-type', 'init', 'show',
+             'IG'],
+            ['/symcli/symaccess', '-sid', '108', 'show', 'view', 'MV'],
             ['/symcli/symaccess', '-sid', '108', 'show', 'view', 'MV']])
 
-    def test_create_dev_defaults(self):
-        with answers() as cmd:
-            self.assertEqual(self.vmax.create_dev(),
-                             [1, "The name '' is not valid."])
-            self.assertEqual(
-                self.vmax.create_dev(pool='P', sgn='S'),
-                [1, 'argument dev_type is not valid. use: meta or regular'])
-        cmd.assert_not_called()
-        with answers((0, ''), (0, '')) as cmd:
-            self.vmax.create_dev(pool='P', sgn='S', lun_type='regular')
-            self.vmax.create_dev(pool='P', sgn='S', lun_type='meta')
-        self.assertEqual(sent(cmd), [
-            ['/symcli/symconfigure', '-sid', '', '-cmd',
-             'create dev count=0, size=0 CYL, emulation=FBA , '
-             'config=TDEV , binding to pool=P, sg=S ;', 'prepare', '-v',
-             '-nop'],
-            ['/symcli/symconfigure', '-sid', '', '-cmd',
-             'create dev count=0, size=0 CYL, emulation=FBA, config=TDEV, '
-             'meta_member_size=0 CYL, meta_config=striped, '
-             'binding to pool=P, sg=S ;', 'prepare', '-v', '-nop']])
+    def test_lspools_drops_the_legend(self):
+        with answers(Result(0, 'pools\nLegend:\n  S = Snap', 'warning')):
+            self.assertEqual(self.vmax.lspools(108),
+                             (0, 'pools\n', 'warning'))
+        with answers(REFUSED):
+            self.assertEqual(self.vmax.lspools(108), REFUSED)
 
-    def test_masking_views_are_read_one_to_a_line(self):
-        views = ('Initiator Group Name    : IG\n'
-                 '   Masking View Names\n     {\n       MV_ONE extra\n\n'
-                 '       MV_TWO\n     }\n   Parent Initiator Groups\n'
-                 '     {\n       None\n     }\n')
-        with answers((0, views)):
+    def test_get_ign(self):
+        with answers(Result(0, sample('symaccess_ign'))):
+            self.assertEqual(self.vmax.get_ign('108', '10'),
+                             (0, 'IG_LNXDBSRV001', ''))
+        # Text after the name, or after the table, is not the name.
+        trailing = sample('symaccess_ign').replace(
+            'IG_LNXDBSRV001', '  IG_ONE extra') + '\nA note at the end.\n'
+        with answers(Result(0, trailing)):
+            self.assertEqual(self.vmax.get_ign('108', '10'),
+                             (0, 'IG_ONE', ''))
+        with answers(Result(0, 'Symmetrix ID : 108\n')):
+            self.assertEqual(self.vmax.get_ign('108', '10'), (
+                1, 'Symmetrix ID : 108\n', 'Unexpected symaccess output'))
+
+    def test_get_mvn(self):
+        with answers(Result(0, sample('symaccess_init'))):
             self.assertEqual(self.vmax.get_mvn('108', 'IG'),
-                             [0, 'MV_ONE', 'MV_TWO'])
+                             (0, ['MV_LNXDBSRV001'], ''))
+        views = ('   Masking View Names\n     {\n       MV_ONE extra\n\n'
+                 '       MV_TWO\n     }\n   Parent Initiator Groups\n'
+                 '     {\n       IG_PARENT\n     }\n')
+        with answers(Result(0, views)):
+            self.assertEqual(self.vmax.get_mvn('108', 'IG'),
+                             (0, ['MV_ONE', 'MV_TWO'], ''))
+        none = '   Masking View Names\n     {\n       None\n     }\n'
+        with answers(Result(0, none)):
+            self.assertEqual(self.vmax.get_mvn('108', 'IG'), (0, [], ''))
+        with answers(Result(0, 'Initiator Group Name : IG\n')):
+            self.assertEqual(self.vmax.get_mvn('108', 'IG'), (
+                1, 'Initiator Group Name : IG\n',
+                'Unexpected symaccess output'))
 
-    def test_the_initiator_group_is_the_last_line(self):
-        with answers((0, 'Symmetrix ID : 108\nGroup Name\n-----\n'
-                         'IG_ONE extra words\n\n\n')):
-            self.assertEqual(self.vmax.get_ign('108', '10'), (0, 'IG_ONE'))
+    def test_get_sgn(self):
+        with answers(Result(0, sample('symaccess_view'))):
+            self.assertEqual(self.vmax.get_sgn('108', 'MV'),
+                             (0, 'SG_LNXDBSRV001', ''))
+        # 'Storage Group Names' further down is another field.
+        with answers(Result(0, '   Storage Group Names      : None\n')):
+            self.assertEqual(self.vmax.get_sgn('108', 'MV').code, 1)
+        with answers(Result(0, 'Masking View Name : MV\n')):
+            self.assertEqual(self.vmax.get_sgn('108', 'MV'), (
+                1, 'Masking View Name : MV\n',
+                'Unexpected symaccess output'))
+
+    def test_create_dev(self):
+        with answers(Result(0), Result(0, 'done')) as cmd:
+            self.vmax.create_dev('108', 2, 15, 0, 'regular', 'MYPOOLSAS01',
+                                 'SG_LNXDBSRV001', 'commit')
+            self.assertEqual(
+                self.vmax.create_dev(108, '4', '100', '25', 'meta', 'POOL.1',
+                                     'SG-1'), (0, 'done', ''))
+        self.assertEqual(sent(cmd), [
+            ['/symcli/symconfigure', '-sid', '108', '-cmd',
+             'create dev count=2, size=16389 CYL, emulation=FBA , '
+             'config=TDEV , binding to pool=MYPOOLSAS01, '
+             'sg=SG_LNXDBSRV001 ;', 'commit', '-v', '-nop'],
+            ['/symcli/symconfigure', '-sid', '108', '-cmd',
+             'create dev count=4, size=109240 CYL, emulation=FBA, '
+             'config=TDEV, meta_member_size=27313 CYL, meta_config=striped, '
+             'binding to pool=POOL.1, sg=SG-1 ;', 'prepare', '-v', '-nop']])
+
+    def test_create_dev_refuses_before_the_array_is_asked(self):
+        with answers() as cmd:
+            self.assertEqual(
+                self.vmax.create_dev('108', 1, 10, 0, 'regular', 'POOL',
+                                     'SG', 'apply'),
+                (1, '', 'The parameter action need to be prepare or commit.'))
+            self.assertEqual(
+                self.vmax.create_dev('108', 1, 10, 0, 'thick', 'POOL', 'SG'),
+                (1, '',
+                 'argument dev_type is not valid. use: meta or regular'))
+            self.assertEqual(
+                self.vmax.create_dev('108', 1, 10, 0, 'regular',
+                                     'POOL; delete dev 0A1', 'SG'),
+                (1, '', "The name 'POOL; delete dev 0A1' is not valid."))
+            self.assertEqual(
+                self.vmax.create_dev('108', 1, 10, 0, 'regular', 'POOL',
+                                     'SG, sg=OTHER').code, 1)
+            self.assertEqual(
+                self.vmax.create_dev('108', 1, 10, 0, 'regular', '',
+                                     'SG').code, 1)
+            with self.assertRaises(TypeError):
+                self.vmax.create_dev('108', 1, 10)
+        cmd.assert_not_called()
 
 
-class TestVNXCommands(unittest.TestCase):
+class TestVNX(unittest.TestCase):
 
     def setUp(self):
         self.vnx = pystorage.VNX('navi', '10.0.0.1')
         self.base = ['navi', '-h', '10.0.0.1']
+        self.ports = Result(0, sample('port_list'))
 
     def test_attributes(self):
-        vnx = pystorage.VNX()
+        self.assertEqual(repr(self.vnx), '<pystorage.EMC.VNX>')
         self.assertEqual(
-            (vnx.naviseccli_path, vnx.fst_address, vnx.sec_address,
-             vnx.user, vnx.password, vnx.scope), ('', '', '', None, None, '0'))
+            (self.vnx.naviseccli_path, self.vnx.fst_address,
+             self.vnx.sec_address, self.vnx.user, self.vnx.password,
+             self.vnx.scope), ('navi', '10.0.0.1', '', None, None, '0'))
         vnx = pystorage.VNX('navi', 'a', 'b', 'u', 'p', 2)
-        self.assertEqual(
-            (vnx.naviseccli_path, vnx.fst_address, vnx.sec_address,
-             vnx.user, vnx.password, vnx.scope),
-            ('navi', 'a', 'b', 'u', 'p', 2))
+        self.assertEqual((vnx.sec_address, vnx.user, vnx.password, vnx.scope),
+                         ('b', 'u', 'p', 2))
+        with self.assertRaises(TypeError):
+            pystorage.VNX('navi')
 
-    def test_the_security_file_needs_a_user_and_a_password(self):
+    def test_wwn(self):
+        self.assertEqual(self.vnx._validate_wwn('10234567890abcde'),
+                         (0, '10:23:45:67:89:0A:BC:DE', ''))
+        self.assertEqual(self.vnx._validate_wwn('10:23:45:67:89:0a:bc:de'),
+                         (0, '10:23:45:67:89:0A:BC:DE', ''))
+        self.assertEqual(self.vnx._validate_wwn('1023'),
+                         (1, '', 'Invalid WWN: 1023'))
+        self.assertEqual(self.vnx._validate_wwn('zz234567890abcde').code, 1)
+        self.assertEqual(self.vnx._validate_wwn('10234567890abcde00').code, 1)
+        self.assertEqual(self.vnx._validate_wwn(None).code, 1)
+
+    def test_commands(self):
+        with answers(*[Result(0)] * 7) as cmd:
+            self.vnx.pools()
+            self.vnx.port_list_all()
+            self.vnx.show_lun(3)
+            self.vnx.show_stggroup('SG 1')
+            self.vnx.create_dev(None, 50, 'Pool 1', 103, 'DB2 LUN')
+            self.vnx.create_dev('10.0.0.9', 50, 'P1', 103, 'DB2', 'Thin')
+            self.vnx.mapping_dev('SG 1', 7, 103)
+        self.assertEqual(sent(cmd), [
+            self.base + ['storagepool', '-list'],
+            self.base + ['port', '-list'],
+            self.base + ['lun', '-list', '-l', '3'],
+            self.base + ['storagegroup', '-list', '-gname', 'SG 1'],
+            self.base + ['lun', '-create', '-type', 'NonThin', '-capacity',
+                         '50', '-sq', 'gb', '-poolName', 'Pool 1', '-aa',
+                         '1', '-l', '103', '-name', 'DB2 LUN'],
+            ['navi', '-h', '10.0.0.9', 'lun', '-create', '-type', 'Thin',
+             '-capacity', '50', '-sq', 'gb', '-poolName', 'P1', '-aa', '1',
+             '-l', '103', '-name', 'DB2'],
+            self.base + ['storagegroup', '-addhlu', '-gname', 'SG 1',
+                         '-hlu', '7', '-alu', '103']])
+
+    def test_required_arguments(self):
+        for call in (self.vnx.get_luns, self.vnx.show_lun,
+                     self.vnx.get_hostname, self.vnx.get_stggroup,
+                     self.vnx.show_stggroup, self.vnx.get_hlu_stggroup,
+                     self.vnx.create_dev, self.vnx.mapping_dev):
+            with self.assertRaises(TypeError):
+                call()
+
+    def test_pool_list(self):
+        with answers(Result(0, 'Pool Name:  P1: SAS\nPool ID:  0\n'
+                               'Pool Name:  P2\n')):
+            self.assertEqual(self.vnx.pool_list(), (0, ['P1: SAS', 'P2'], ''))
+        with answers(REFUSED):
+            self.assertEqual(self.vnx.pool_list(), REFUSED)
+
+    def test_get_luns(self):
+        with answers(Result(0, 'Pool Name:  P1\nLUNs:  103, 7, 21\n')) as cmd:
+            self.assertEqual(self.vnx.get_luns('P 1'),
+                             (0, ['7', '21', '103'], ''))
+        self.assertEqual(sent(cmd), [self.base + [
+            'storagepool', '-list', '-name', 'P 1']])
+        with answers(Result(0, 'Pool Name:  P1\nLUNs:  \n')):
+            self.assertEqual(self.vnx.get_luns('P1'), (
+                1, 'Pool Name:  P1\nLUNs:  \n',
+                "No LUNs found in Storage Pool 'P1'"))
+        with answers(Result(0, 'Pool Name:  P1\n')):
+            self.assertEqual(self.vnx.get_luns('P1').code, 1)
+        with answers(REFUSED):
+            self.assertEqual(self.vnx.get_luns('P1'), REFUSED)
+
+    def test_host_by_wwn(self):
+        with answers(*[self.ports] * 4):
+            self.assertEqual(self.vnx.get_hostname('c0507605:17aa002c'),
+                             (0, 'MYSERVER01', ''))
+            self.assertEqual(self.vnx.get_stggroup('C0:50:76:05:17:AA:00:2C'),
+                             (0, 'SG_MYSERVER01', ''))
+            self.assertEqual(self.vnx.get_hostname('C0:50:76:05:17:AA:00:2E'),
+                             (0, 'MYSERVER02', ''))
+            self.assertEqual(self.vnx.get_stggroup('C0:50:76:05:17:AA:00:2E'),
+                             (0, 'SG_MYSERVER02', ''))
+
+    def test_a_wwn_is_the_node_name_or_the_port_name_whole(self):
+        ports = ('Information about each HBA:\n'
+                 'HBA UID:  20:00:00:24:FF:40:1B:3F:21:00:00:24:FF:40:1B:3F\n'
+                 'Server Name:             FIRST\n'
+                 '    StorageGroup Name:     SG_FIRST\n'
+                 '    StorageGroup Name:     SG_FIRST_SP_B\n'
+                 'Information about each HBA:\n'
+                 'HBA UID:  20:00:00:24:FF:40:35:C1:21:00:00:24:FF:40:35:C1\n'
+                 'Server Name:             SECOND\n'
+                 '    StorageGroup Name:     SG_SECOND\n')
+        with answers(*[Result(0, ports)] * 5):
+            self.assertEqual(self.vnx.get_hostname('20000024ff401b3f').output,
+                             'FIRST')
+            self.assertEqual(self.vnx.get_stggroup('21000024ff401b3f').output,
+                             'SG_FIRST')
+            self.assertEqual(self.vnx.get_stggroup('21000024ff4035c1').output,
+                             'SG_SECOND')
+            # The end of the node name and the start of the port name.
+            self.assertEqual(
+                self.vnx.get_hostname('FF:40:1B:3F:21:00:00:24'),
+                (1, '', 'WWN FF:40:1B:3F:21:00:00:24 not found.'))
+            self.assertEqual(self.vnx.get_stggroup('0000000000000000').code,
+                             1)
+
+    def test_a_host_without_the_field_is_not_found(self):
+        ports = ('Server Name:             STRAY\n'
+                 'Information about each HBA:\n'
+                 'Server Name:             NO_UID\n'
+                 'Information about each HBA:\n'
+                 'HBA UID:  20:00:00:24:FF:40:1B:3F:21:00:00:24:FF:40:1B:3F\n'
+                 'Server Name:             FIRST\n')
+        with answers(Result(0, ports), Result(0, ports)):
+            self.assertEqual(self.vnx.get_stggroup('20000024ff401b3f').code,
+                             1)
+            self.assertEqual(self.vnx.get_hostname('2000002400000000').code,
+                             1)
+
+    def test_host_lookup_failures(self):
+        with answers() as cmd:
+            self.assertEqual(self.vnx.get_hostname('1023'),
+                             (1, '', 'Invalid WWN: 1023'))
+            self.assertEqual(self.vnx.get_stggroup('1023'),
+                             (1, '', 'Invalid WWN: 1023'))
+        cmd.assert_not_called()
+        with answers(REFUSED, REFUSED):
+            self.assertEqual(self.vnx.get_hostname('10234567890abcde'),
+                             REFUSED)
+            self.assertEqual(self.vnx.get_stggroup('10234567890abcde'),
+                             REFUSED)
+
+    def test_get_hlu_stggroup(self):
+        group = sample('storagegroup_list')
+        with answers(Result(0, group)):
+            self.assertEqual(self.vnx.get_hlu_stggroup('SG'),
+                             (0, ['0', '1', '2', '3', '4', '5', '6'], ''))
+        # The table can be the last thing in the output, and numbers after
+        # it are not pairs.
+        with answers(Result(0, group.split('Shareable')[0].rstrip())):
+            self.assertEqual(len(self.vnx.get_hlu_stggroup('SG').output), 7)
+        with answers(Result(0, group + '    99               99\n')):
+            self.assertEqual(len(self.vnx.get_hlu_stggroup('SG').output), 7)
+        with answers(Result(0, '    9               9\n' + group)):
+            self.assertEqual(len(self.vnx.get_hlu_stggroup('SG').output), 7)
+        with answers(Result(0, 'Storage Group Name:    SG_EMPTY\n')):
+            self.assertEqual(self.vnx.get_hlu_stggroup('SG_EMPTY'),
+                             (0, [], ''))
+        with answers(REFUSED):
+            self.assertEqual(self.vnx.get_hlu_stggroup('NONE'), REFUSED)
+
+
+class TestVNXSecurity(unittest.TestCase):
+
+    def setUp(self):
+        self.vnx = pystorage.VNX('navi', '10.0.0.1', '10.0.0.2', 'operator',
+                                 'secret', 2)
+        self.secure_a = ['navi', '-h', '10.0.0.1', '-addusersecurity',
+                         '-user', 'operator', '-password', 'secret',
+                         '-scope', '2']
+        self.secure_b = ['navi', '-h', '10.0.0.2'] + self.secure_a[3:]
+
+    def test_the_entry_is_written_once_for_each_address(self):
+        with answers(*[Result(0)] * 3) as cmd:
+            self.vnx.pools()
+            self.vnx.mapping_dev('SG', 7, 103)
+        self.assertEqual(sent(cmd), [
+            self.secure_a,
+            ['navi', '-h', '10.0.0.1', 'storagepool', '-list'],
+            ['navi', '-h', '10.0.0.1', 'storagegroup', '-addhlu', '-gname',
+             'SG', '-hlu', '7', '-alu', '103']])
+
+    def test_it_needs_a_user_and_a_password(self):
         for user, password in (('operator', None), (None, 'secret')):
             vnx = pystorage.VNX('navi', '10.0.0.1', user=user,
                                 password=password)
-            with answers((0, '')) as cmd:
+            with answers(Result(0)) as cmd:
                 vnx.pools()
             self.assertEqual(sent(cmd),
-                             [self.base + ['storagepool', '-list']])
+                             [['navi', '-h', '10.0.0.1', 'storagepool',
+                               '-list']])
 
-    def test_the_security_command(self):
-        vnx = pystorage.VNX('navi', '10.0.0.1', user='operator',
-                            password='secret')
-        with answers((0, ''), (0, '')) as cmd:
+    def test_the_default_scope(self):
+        vnx = pystorage.VNX('navi', '10.0.0.1', user='u', password='p')
+        with answers(Result(0), Result(0)) as cmd:
             vnx.pools()
+        self.assertEqual(sent(cmd)[0][-2:], ['-scope', '0'])
+
+    def test_a_refused_entry_stops_the_command_and_is_tried_again(self):
+        vnx = pystorage.VNX('navi', '10.0.0.1', user='u', password='p')
+        with answers(REFUSED, Result(0), Result(0, 'mapped')) as cmd:
+            self.assertEqual(vnx.mapping_dev('SG', 7, 103), REFUSED)
+            self.assertEqual(vnx.mapping_dev('SG', 7, 103), (0, 'mapped', ''))
+        self.assertEqual(len(sent(cmd)), 3)
+        self.assertIn('-addusersecurity', sent(cmd)[1])
+
+    def test_a_read_goes_to_the_second_processor_when_the_first_fails(self):
+        with answers(Result(0), REFUSED, Result(0), Result(0, 'pools')) as cmd:
+            self.assertEqual(self.vnx.pools(), (0, 'pools', ''))
         self.assertEqual(sent(cmd), [
-            self.base + ['-addusersecurity', '-user', 'operator',
-                         '-password', 'secret', '-scope', '0'],
-            self.base + ['storagepool', '-list']])
+            self.secure_a,
+            ['navi', '-h', '10.0.0.1', 'storagepool', '-list'],
+            self.secure_b,
+            ['navi', '-h', '10.0.0.2', 'storagepool', '-list']])
 
-        vnx = pystorage.VNX('navi', '10.0.0.1', '10.0.0.2', 'operator',
-                            'secret', 2)
-        with answers((0, ''), (0, ''), (0, '')) as cmd:
-            vnx.pools()
-        self.assertEqual(sent(cmd)[1], [
-            'navi', '-h', '10.0.0.2', '-addusersecurity', '-user',
-            'operator', '-password', 'secret', '-scope', '2'])
+        with answers(REFUSED, Result(2, '', 'also refused')):
+            self.assertEqual(self.vnx.port_list_all(),
+                             (2, '', 'also refused'))
 
-    def test_defaults(self):
-        with answers(*[(1, 'refused', '')] * 4) as cmd:
-            self.vnx.get_luns()
-            self.vnx.create_dev()
-            self.vnx.mapping_dev()
-            self.vnx.port_list_all()
-        self.assertEqual(sent(cmd), [
-            self.base + ['storagepool', '-list', '-name', 'None'],
-            self.base + ['lun', '-create', '-type', 'NonThin', '-capacity',
-                         'None', '-sq', 'gb', '-poolName', 'None', '-aa',
-                         '1', '-l', 'None', '-name', 'None'],
-            self.base + ['storagegroup', '-addhlu', '-gname', 'None',
-                         '-hlu', 'None', '-alu', 'None'],
-            self.base + ['port', '-list']])
-        self.assertEqual(self.vnx._validate_wwn(),
-                         (1, 'Invalid WWN: NONE'))
-        with answers() as cmd:
-            self.assertEqual(self.vnx.get_hostname(), (1, 'Invalid WWN: '))
-            self.assertEqual(self.vnx.get_stggroup(), (1, 'Invalid WWN: '))
-        cmd.assert_not_called()
+    def test_every_read_can_go_to_the_second_processor(self):
+        vnx = pystorage.VNX('navi', 'a', 'b')
+        for read in (vnx.pools, vnx.port_list_all,
+                     lambda: vnx.get_luns('P1'), lambda: vnx.show_lun(3),
+                     lambda: vnx.show_stggroup('SG')):
+            with answers(REFUSED, Result(0, 'LUNs: 1\n')) as cmd:
+                self.assertTrue(read().ok)
+            self.assertEqual([c[2] for c in sent(cmd)], ['a', 'b'])
 
-    def test_show_commands(self):
-        with answers(*[(0, '')] * 3) as cmd:
-            self.vnx.show_lun('3')
-            self.vnx.show_stggroup('SG')
-            self.vnx.pools()
-        self.assertEqual(sent(cmd), [
-            self.base + ['lun', '-list', '-l', '3'],
-            self.base + ['storagegroup', '-list', '-gname', 'SG'],
-            self.base + ['storagepool', '-list']])
+    def test_a_change_is_sent_once(self):
+        with answers(Result(0), REFUSED) as cmd:
+            self.assertEqual(self.vnx.mapping_dev('SG', 7, 103), REFUSED)
+        self.assertEqual(len(sent(cmd)), 2)
+        with answers(REFUSED) as cmd:
+            self.assertEqual(self.vnx.create_dev(None, 50, 'P1', 103, 'DB2'),
+                             REFUSED)
+        self.assertEqual(len(sent(cmd)), 1)
 
-    def test_a_host_before_the_first_block_header_is_not_matched(self):
-        ports = ('Server Name:             STRAY\n'
-                 '    StorageGroup Name:     SG_STRAY\n'
-                 'Information about each HBA:\n'
-                 'HBA UID:  AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA\n')
-        with answers((0, ports), (0, ports)):
-            self.assertEqual(self.vnx.get_hostname('10234567890abcde')[0], 1)
-            self.assertEqual(self.vnx.get_stggroup('10234567890abcde')[0], 1)
+    def test_one_processor_has_nowhere_else_to_ask(self):
+        vnx = pystorage.VNX('navi', '10.0.0.1')
+        with answers(REFUSED) as cmd:
+            self.assertEqual(vnx.pools(), REFUSED)
+        self.assertEqual(len(sent(cmd)), 1)

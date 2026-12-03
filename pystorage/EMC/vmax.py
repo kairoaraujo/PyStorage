@@ -3,6 +3,7 @@ import shlex
 
 from pystorage import calc
 from pystorage import runsub
+from pystorage.runsub import Result
 
 
 class VMAX:
@@ -11,14 +12,10 @@ class VMAX:
     Is necessary a SYMCLI installed and working well with your environment.
     For more information consult the EMC documentation.
 
-    The default return for any command is an array:
-    If command is OK:
-    [return code, output]
-    If command is not OK:
-    [return code, error, output]
+    Every command returns a pystorage.Result: (code, output, error).
     """
 
-    def __init__(self, symcli_path=''):
+    def __init__(self, symcli_path):
         """:param symcli_path: Path installation of SYMCLI"""
 
         self.symcli_path = symcli_path
@@ -26,177 +23,143 @@ class VMAX:
     def __repr__(self):
         """:return: representation (<VMAX>)."""
 
-        representation = '<pystorage.EMC.VMAX>'
-        return representation
+        return '<pystorage.EMC.VMAX>'
 
-    def validate_args(self):
-        """Validate if the required args is declared."""
-
-        if self.symcli_path == '':
-            return 'The symcli path is required'
+    def _run(self, program, *args):
+        return runsub.cmd(['{0}/{1}'.format(self.symcli_path, program)] +
+                          [str(arg) for arg in args])
 
     def list(self):
         """Get informations about all available Storages
 
-        :return: the return code and list of storages
+        :return: Result with the list of storages
         """
 
-        symcfg_list_cmd = ['{0}/symcfg'.format(self.symcli_path), 'list']
-        symcfg_list_out = runsub.cmd(symcfg_list_cmd)
+        return self._run('symcfg', 'list')
 
-        return symcfg_list_out
-
-    def lspools(self,  sid='', args=''):
+    def lspools(self, sid, args=''):
         """List all available pools on VMAX.
 
         :param sid: Identification of VMAX (SID)
         :param args: is optional. You can use parameters such as -thin
 
-        :return: the return code and pools without legend.
+        :return: Result with the pools without legend.
         """
 
-        invalid = self.validate_args()
-        if invalid:
-            return [1, invalid]
+        lspools_out = self._run('symcfg', '-sid', sid, 'list', '-pool',
+                                *shlex.split(args))
 
-        lspools_cmd = ['{0}/symcfg'.format(self.symcli_path), '-sid',
-                       str(sid), 'list', '-pool'] + shlex.split(args)
-
-        lspools_out = runsub.cmd(lspools_cmd)
-
-        if lspools_out[0] == 0:
-            return lspools_out[0], lspools_out[1].split('Legend:')[0]
-        else:
+        if not lspools_out.ok:
             return lspools_out
 
-    def ign(self, sid='', wwn=''):
+        return Result(0, lspools_out.output.split('Legend:')[0],
+                      lspools_out.error)
+
+    def ign(self, sid, wwn):
         """Get Initial Group Name (IGN) full output by the WWN.
 
         :param sid: Identification of VMAX (SID).
         :param wwn: wwn client.
 
-        :return: array with return code and full output of IGN.
+        :return: Result with the full output of IGN.
         """
 
-        invalid = self.validate_args()
-        if invalid:
-            return [1, invalid]
+        return self._run('symaccess', '-sid', sid, '-type', 'init', 'list',
+                         '-wwn', wwn)
 
-        ign_cmd = ['{0}/symaccess'.format(self.symcli_path), '-sid',
-                   str(sid), '-type', 'init', 'list', '-wwn', str(wwn)]
-
-        ign_out = runsub.cmd(ign_cmd)
-
-        return ign_out
-
-    def get_ign(self, sid='', wwn=''):
+    def get_ign(self, sid, wwn):
         """Get the Initiator Group Name by the WWN.
 
         :param sid: Identification of VMAX (SID).
         :param wwn: wwn client.
 
-        :return: array with return code and only Initiator Group Name.
+        :return: Result with only the Initiator Group Name.
         """
 
         ign_out = self.ign(sid, wwn)
 
-        if ign_out[0] == 0:
-            # spliting in lines
-            ign_out_splitted = ign_out[1].split('\n')
-            # cleaning the empty elements (filter) and removing whitespaces
-            ign_out_splitted = list(
-                filter(None, ign_out_splitted))[-1].split()[0]
-            return ign_out[0], ign_out_splitted
-        else:
+        if not ign_out.ok:
             return ign_out
 
-    def mvn(self, sid='', ign=''):
+        # The name is the first line under the rule of its own heading.
+        name = re.search(r'^Initiator Group Name\s*\n-+\s*\n\s*(\S+)',
+                         ign_out.output, re.MULTILINE)
+        if name is None:
+            return Result(1, ign_out.output, 'Unexpected symaccess output')
+
+        return Result(0, name.group(1))
+
+    def mvn(self, sid, ign):
         """Get the Mask View Names informations by the Initiator Group Name.
 
         :param sid: Identification of VMAX (SID).
         :param ign: Initiator Group Name. check get_ign() or ign().
 
-        :return: the return code and full Mask View Name informations.
+        :return: Result with the full Mask View Name informations.
         """
 
-        mvn_cmd = ['{0}/symaccess'.format(self.symcli_path), '-sid',
-                   str(sid), '-type', 'init', 'show', str(ign)]
+        return self._run('symaccess', '-sid', sid, '-type', 'init', 'show',
+                         ign)
 
-        mvn_out = runsub.cmd(mvn_cmd)
-
-        return mvn_out
-
-    def get_mvn(self, sid='', ign=''):
+    def get_mvn(self, sid, ign):
         """Get the Mask View Names by Initiator Group Name.
 
         :param sid: Identification of VMAX (SID).
         :param ign: Initiator Group Name. check ign() or get_ign().
 
-        :return: the return code and only Mask View Name.
+        :return: Result with the list of Mask View Names. The list is empty
+                 when the group is in no view.
         """
-        invalid = self.validate_args()
-        if invalid:
-            return [1, invalid]
 
         mvn_out = self.mvn(sid, ign)
 
-        if mvn_out[0] == 0:
-            mvn_splitted = mvn_out[1].split(
-                'Masking View Names')[1].split('{')[1].split('}')[0]
-
-            mvn_array = [line for line in mvn_splitted.split('\n') if
-                         line.strip() != '']
-
-            mvn_out = [mvn_out[0]]
-            for line in mvn_array:
-                mvn_out.append(line.strip().split()[0])
-
+        if not mvn_out.ok:
             return mvn_out
 
-        else:
-            return mvn_out
+        views = re.search(r'Masking View Names\s*\{([^}]*)\}', mvn_out.output)
+        if views is None:
+            return Result(1, mvn_out.output, 'Unexpected symaccess output')
 
-    def sgn(self, sid='', mvn=''):
+        names = [line.split()[0] for line in views.group(1).split('\n')
+                 if line.strip()]
+
+        # SYMCLI writes None in an empty list.
+        return Result(0, [name for name in names if name != 'None'])
+
+    def sgn(self, sid, mvn):
         """Get the Storage Group Name by the Mask View Name.
 
-         :param sid: Identification of VMAX (SID).
-         :param mvn: Mask View Name check mvn() or get_mvn().
+        :param sid: Identification of VMAX (SID).
+        :param mvn: Mask View Name check mvn() or get_mvn().
 
-         :return: the return code and full output Storage Group Name.
-         """
+        :return: Result with the full output of the view.
+        """
 
-        invalid = self.validate_args()
-        if invalid:
-            return [1, invalid]
+        return self._run('symaccess', '-sid', sid, 'show', 'view', mvn)
 
-        sgn_cmd = ['{0}/symaccess'.format(self.symcli_path), '-sid',
-                   str(sid), 'show', 'view', str(mvn)]
-
-        sgn_out = runsub.cmd(sgn_cmd)
-
-        return sgn_out
-
-    def get_sgn(self, sid='', mvn=''):
+    def get_sgn(self, sid, mvn):
         """Get the Storage Group Name by the Mask View Name.
 
-         :param sid: Identification of VMAX (SID).
-         :param mvn: Mask View Name check sgn() or get_sgn().
+        :param sid: Identification of VMAX (SID).
+        :param mvn: Mask View Name check sgn() or get_sgn().
 
-         :return: the return code and only Storage Group Name.
-         """
+        :return: Result with only the Storage Group Name.
+        """
 
         sgn_out = self.sgn(sid, mvn)
 
-        if sgn_out[0] == 0:
-            sgn_out_splitted = sgn_out[1].split('Storage Group Name ')[1]
-            sgn_out_splitted = sgn_out_splitted.split()[1]
-
-            return sgn_out[0], sgn_out_splitted
-        else:
+        if not sgn_out.ok:
             return sgn_out
 
-    def create_dev(self, sid='', count=0, lun_size=0, member_size=0,
-                   lun_type='', pool='', sgn='', action='prepare'):
+        name = re.search(r'^Storage Group Name\s*:\s*(\S+)', sgn_out.output,
+                         re.MULTILINE)
+        if name is None:
+            return Result(1, sgn_out.output, 'Unexpected symaccess output')
+
+        return Result(0, name.group(1))
+
+    def create_dev(self, sid, count, lun_size, member_size, lun_type, pool,
+                   sgn, action='prepare'):
         """Create device(s) for Storage Group Name.
 
         :param sid: Identification of VMAX (SID)
@@ -208,22 +171,20 @@ class VMAX:
         :param sgn: Storage Group Name
         :param action: strings 'prepare'(default) or 'commit'
 
-        :return: returns the return code and output of allocation
+        :return: Result with the output of allocation
         """
 
-        # args validation
-        invalid = self.validate_args()
-        if invalid:
-            return [1, invalid]
         if (action != 'prepare') and (action != 'commit'):
-            return [1, 'The parameter action need to be prepare or commit.']
+            return Result(
+                1, '', 'The parameter action need to be prepare or commit.')
 
         # The pool and the storage group are written into the symconfigure
         # command text, where a ; or a , would start another statement or
         # clause.
         for name in (pool, sgn):
             if not re.match(r'^[\w.-]+$', str(name)):
-                return [1, 'The name {0!r} is not valid.'.format(name)]
+                return Result(1, '',
+                              'The name {0!r} is not valid.'.format(name))
 
         # convert size GB to CYL
         lun_size = calc.gb2cyl(int(lun_size))
@@ -245,12 +206,8 @@ class VMAX:
                                   count, lun_size, pool, sgn)
 
         else:
-            return [1, 'argument dev_type is not valid. use: meta or regular']
+            return Result(
+                1, '', 'argument dev_type is not valid. use: meta or regular')
 
-        create_dev_cmd = ['{0}/symconfigure'.format(self.symcli_path),
-                          '-sid', str(sid), '-cmd', create_dev_text,
-                          action, '-v', '-nop']
-
-        create_dev_out = runsub.cmd(create_dev_cmd)
-
-        return create_dev_out
+        return self._run('symconfigure', '-sid', sid, '-cmd',
+                         create_dev_text, action, '-v', '-nop')

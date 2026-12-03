@@ -1,6 +1,36 @@
+import re
 import shlex
 
 from pystorage import runsub
+from pystorage.runsub import Result
+
+
+def _table(text):
+    """Read a DSCLI table into one dictionary for each row.
+
+    DSCLI pads every column to a fixed width, and a value can hold spaces
+    (the profile 'Intel - Linux RHEL'), so a value is cut out at the place
+    its heading starts, not counted off as the n-th word.
+    """
+
+    lines = text.split('\n')
+
+    for number, line in enumerate(lines):
+        if number > 0 and line and set(line) == {'='}:
+            header = lines[number - 1]
+            names = header.split()
+            starts = [found.start() for found in re.finditer(r'\S+', header)]
+            ends = starts[1:] + [None]
+
+            rows = []
+            for row in lines[number + 1:]:
+                if not row.strip():
+                    break
+                rows.append({name: row[start:end].strip() for name, start, end
+                             in zip(names, starts, ends, strict=True)})
+            return rows
+
+    return []
 
 
 class DS8K:
@@ -16,11 +46,7 @@ class DS8K:
     'http://www-01.ibm.com/support/knowledgecenter/#!/STUVMB/
     com.ibm.storage.ssic.help.doc/f2c_cliprofile_1yecd2.html'
 
-    The default return for any command is an array:
-    If command is OK:
-    [return code, output]
-    If command is not OK:
-    [return code, error, output]
+    Every command returns a pystorage.Result: (code, output, error).
     """
 
     def __init__(self, dscli_bin, dscli_profile):
@@ -40,42 +66,39 @@ class DS8K:
         :return: representation (<DS8K>).
         """
 
-        representation = '<pystorage.IBM.DS8K>'
-        return representation
+        return '<pystorage.IBM.DS8K>'
 
-    def _check_internal_rc(self, return_internal):
-        lines = return_internal[1].split('\n')
-        if len(lines) > 1 and "CMUC00234I" in lines[1]:
-            return [3, return_internal[1]]
-
-        else:
-            return return_internal
+    def _run(self, *args):
+        return runsub.cmd(self.base_cmd + [str(arg) for arg in args])
 
     def _host_field(self, wwpn, column):
-        host_out = self._check_internal_rc(self.lshostconnect(wwpn))
+        found = self.lshostconnect(wwpn)
 
-        if host_out[0] != 0:
-            return host_out
+        if not found.ok:
+            return found
 
-        # The host is the first line under the two header lines and the
-        # rule. Output in any other shape is reported, not guessed at.
-        try:
-            return host_out[0], host_out[1].split('\n')[3].split()[column]
-        except IndexError:
-            return [1, 'Unexpected lshostconnect output', host_out[1]]
+        if 'CMUC00234I' in found.output:
+            return Result(3, found.output,
+                          'No host connection has the WWPN {0}.'.format(wwpn))
+
+        # DSCLI can list more than one connection, so the row is chosen by
+        # its WWPN and not by its place.
+        for row in _table(found.output):
+            if row.get('WWPN', '').upper() == str(wwpn).upper() \
+                    and row.get(column):
+                return Result(0, row[column])
+
+        return Result(1, found.output, 'Unexpected lshostconnect output')
 
     def lsextpool(self, args=''):
         """Get the available pools on DS.
 
         :param args: use to pass some arguments such as -l .
 
-        :return: array as [return code, output].
+        :return: Result with the output of lsextpool.
         """
 
-        lsextpool_cmd = self.base_cmd + ['lsextpool'] + shlex.split(args)
-        lsextpool_out = runsub.cmd(lsextpool_cmd)
-
-        return lsextpool_out
+        return self._run('lsextpool', *shlex.split(args))
 
     def lshostconnect(self, wwpn=None):
         """Get the list of hosts.
@@ -84,50 +107,44 @@ class DS8K:
 
         :param wwpn: optional.
 
-        :return: array as [return code, output].
+        :return: Result with the output of lshostconnect.
         """
 
         if wwpn is None:
-            lshostconnect_cmd = self.base_cmd + ['lshostconnect']
+            return self._run('lshostconnect')
 
-        else:
-            lshostconnect_cmd = self.base_cmd + ['lshostconnect', '-wwpn',
-                                                 str(wwpn)]
+        return self._run('lshostconnect', '-wwpn', wwpn)
 
-        lshostconnect_out = runsub.cmd(lshostconnect_cmd)
-
-        return lshostconnect_out
-
-    def get_hostname(self, wwpn=''):
+    def get_hostname(self, wwpn):
         """Get the hostname from host by the WWPN.
 
         :param wwpn: The WWPN from the host that you want to get the name.
 
-        :return: array as [return code, output].
+        :return: Result with the hostname.
         """
 
-        return self._host_field(wwpn, 0)
+        return self._host_field(wwpn, 'Name')
 
-    def get_id(self, wwpn=''):
-        """Get the hostname from host by the WWPN.
+    def get_id(self, wwpn):
+        """Get the ID from host by the WWPN.
 
-        :param wwpn: The WWPN from the host that you want to get the name.
+        :param wwpn: The WWPN from the host that you want to get the ID.
 
-        :return: array as [return code, output].
+        :return: Result with the ID.
         """
 
-        return self._host_field(wwpn, 1)
+        return self._host_field(wwpn, 'ID')
 
-    def get_volgrpid(self, wwpn=''):
+    def get_volgrpid(self, wwpn):
         """Get the Volume Group ID from host by the WWPN.
 
         :param wwpn: The WWPN from the host that you want to get the Vol Group
         ID.
 
-        :return: array as [return code, output].
+        :return: Result with the Volume Group ID.
         """
 
-        return self._host_field(wwpn, -2)
+        return self._host_field(wwpn, 'volgrpID')
 
     def lsfbvol(self, args=''):
         """List all fixed block volumes in a storage.
@@ -136,46 +153,37 @@ class DS8K:
 
         Suggestions:
 
-        - To get all volumes for a specificl Volume Group use:
+        - To get all volumes for a specific Volume Group use:
             IBM.DS8K.lsfbvol('-volgrp VOL_GROUP_ID')
 
         - To get all  volumes with IDs that contain the specified logical
         subsystem ID use:
-            IBM.DS8K.lsfbvol('-lss LSS_ID'
+            IBM.DS8K.lsfbvol('-lss LSS_ID')
 
         :param args: optional parameters could be passed here
 
-        :return: array as [return code, output].
+        :return: Result with the output of lsfbvol.
         """
 
-        lsfbvol_cmd = self.base_cmd + ['lsfbvol'] + shlex.split(args)
-        lsfbvol_out = runsub.cmd(lsfbvol_cmd)
+        return self._run('lsfbvol', *shlex.split(args))
 
-        return lsfbvol_out
-
-    def mkfbvol(self, pool=None, size=None, prefix=None, vol_group=None,
-                address=None):
+    def mkfbvol(self, pool, size, prefix, vol_group, address):
         """Create the fbvol(s) and allocate to the Volume Group.
 
         :param pool: the extpool option
         :param size: the size in GB (without GB)
         :param prefix: the prefix used for LUN
         :param vol_group: the volume group to be allocated
-        :param address: the address for the LUNS (LSS)
+        :param address: the address for the LUNS (LSS). Several addresses
+                        are separated by spaces.
 
-        :return: array as [return code, output].
+        :return: Result with the output of mkfbvol.
         """
 
-        mkfbvol_cmd = self.base_cmd + [
-            'mkfbvol', '-extpool', str(pool), '-cap', str(size),
-            '-name', '{0}_#h'.format(prefix), '-eam', 'rotateexts',
-            '-sam', 'ese', '-volgrp', str(vol_group)]
-        # Several volume addresses arrive as one string.
-        mkfbvol_cmd += shlex.split(str(address))
-
-        mkfbvol_out = runsub.cmd(mkfbvol_cmd)
-
-        return mkfbvol_out
+        return self._run('mkfbvol', '-extpool', pool, '-cap', size,
+                         '-name', '{0}_#h'.format(prefix), '-eam',
+                         'rotateexts', '-sam', 'ese', '-volgrp', vol_group,
+                         *shlex.split(str(address)))
 
     def chvolgrp(self, vol_address, vol_group):
         """Add a volume in another volume group.
@@ -183,13 +191,8 @@ class DS8K:
         :param vol_address: volume addres from the LUN
         :param vol_group: volume group ID
 
-        :return: array as [return code, output].
+        :return: Result with the output of chvolgrp.
         """
 
-        chvolgrp_cmd = self.base_cmd + ['chvolgrp', '-action', 'add',
-                                        '-volume', str(vol_address),
-                                        str(vol_group)]
-
-        chvolgrp_out = runsub.cmd(chvolgrp_cmd)
-
-        return chvolgrp_out
+        return self._run('chvolgrp', '-action', 'add', '-volume',
+                         vol_address, vol_group)

@@ -136,6 +136,9 @@ def symconfigure(args, state):
 def naviseccli(args, state):
     address, command, rest = args[1], args[2], args[3:]
 
+    if address == os.environ.get('FAKECLI_DOWN'):
+        fail('Could not connect to the specified host.')
+
     if command == '-addusersecurity':
         if option(rest, '-password') != os.environ.get('FAKECLI_PASSWORD'):
             fail('Invalid username, password and/or scope.')

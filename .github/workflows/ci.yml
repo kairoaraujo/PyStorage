@@ -44,7 +44,7 @@ jobs:
         run: python -m pip install --group dev -e .
       - name: Mutation testing
         run: mutmut run
-      - name: Mutation score (fails under 90%)
+      - name: Mutation score (fails under 95%)
         run: |
           mutmut export-cicd-stats
           python - <<'PY'
@@ -55,5 +55,5 @@ jobs:
           score = stats['killed'] / stats['total']
           print('{killed} of {total} mutants killed'.format(**stats),
                 '({0:.1%})'.format(score))
-          sys.exit(score < 0.90)
+          sys.exit(score < 0.95)
           PY
