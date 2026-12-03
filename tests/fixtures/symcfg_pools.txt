@@ -1,0 +1,15 @@
+Symmetrix ID: 000000000108
+                       S Y M M E T R I X   P O O L S
+---------------------------------------------------------------------------
+Pool         Flags  Dev              Usable       Free       Used Full Comp
+Name         PTECSL Config           Tracks     Tracks     Tracks  (%)  (%)
+------------ ------ ------------ ---------- ---------- ---------- ---- ----
+DEFAULT_POOL S-F-D- Unknown               0          0          0    0    0
+DEFAULT_POOL S-9-D- Unknown               0          0          0    0    0
+DEFAULT_POOL S-8-D- Unknown               0          0          0    0    0
+DEFAULT_POOL S-A-D- Unknown               0          0          0    0    0
+MYPOOLSAS01  TEFDEI RAID-5(7+1)    84095232   69400896   14694336   17    0
+MYPOOLSAS02  TFFDEI RAID-5(7+1)  1215449040  791717292  423731748   34    0
+MYPOOLSATA01 TSFDEI RAID-6(6+2)  1081337856  974749776  106588080    9    0
+Total                            ---------- ---------- ---------- ---- ----
+Tracks                           2380882128 1835867964  545014164   22    0

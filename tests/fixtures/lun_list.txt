@@ -1,0 +1,31 @@
+LOGICAL UNIT NUMBER 3
+Name:  DB_LUN_3
+UID:  60:06:01:60:20:A0:2D:00:36:1B:B4:88:A3:A9:E1:11
+Current Owner:  SP B
+Default Owner:  SP B
+Allocation Owner:  SP B
+User Capacity (Blocks):  943718400
+User Capacity (GBs):  450.000
+Consumed Capacity (Blocks):  972877824
+Consumed Capacity (GBs):  463.904
+Pool Name:  P1SAS600K15
+Raid Type:  r_5
+Offset:  0
+Auto-Assign Enabled:  DISABLED
+Auto-Trespass Enabled:  DISABLED
+Current State:  Ready
+Status:  OK(0x0)
+Is Faulted:  false
+Is Transitioning:  false
+Current Operation:  None
+Current Operation State:  N/A
+Current Operation Status:  N/A
+Current Operation Percent Completed:  0
+Is Pool LUN:  Yes
+Is Thin LUN:  No
+Is Private:  No
+Is Compressed:  No
+Tiering Policy:  No Movement
+Initial Tier:  Optimize Pool
+Tier Distribution:
+Performance:  100.00
