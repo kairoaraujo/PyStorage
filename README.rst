@@ -49,6 +49,15 @@ Install
 
     $ pip install PyStorage
 
+The release on PyPI predates version 1.0.0 and the Result_ type described
+below. Until 1.0.0 is published there, install from a checkout:
+
+.. code-block:: bash
+
+    $ git clone https://github.com/kairoaraujo/PyStorage
+    $ cd PyStorage
+    $ pip install .
+
 * Offline install
 
 Download the package on https://pypi.python.org/pypi/PyStorage/
@@ -95,6 +104,22 @@ V334
 The VNX class asks the second storage processor when a command that only
 reads fails on the first. A command that changes the array is sent once.
 
+A command that does not answer within ``pystorage.runsub.TIMEOUT`` seconds
+(600 unless changed) comes back with code 124.
+
+Upgrading from 0.x
+~~~~~~~~~~~~~~~~~~
+
+* A failure is ``(code, output, error)``. It was ``[code, error, output]``,
+  so index 1 held the error message. Read ``.output`` and ``.error`` by name.
+* ``get_mvn`` gives a list of masking view names in ``output``.
+* ``VMAX(symcli_path)`` requires the path, and ``VMAX.validate_args`` is
+  gone.
+* ``VNX.create_dev`` takes its arguments by position, without defaults.
+* ``VNX`` no longer needs a user and a password: without them it uses the
+  NAVISECCLI security file that already exists.
+* Python 3.11 or later is required.
+
 .. _EMC.VMAX:
 
 EMC.VMAX
@@ -119,7 +144,7 @@ List all Storages Disk available.
 
 returns a Result
 
->>> print(my_vmax.list()[1])
+>>> print(my_vmax.list().output)
                                 S Y M M E T R I X
                                        Mcode    Cache      Num Phys  Num Symm
     SymmID       Attachment  Model     Version  Size (MB)  Devices   Devices
@@ -141,7 +166,7 @@ List all Pools from specific storage SID.
 
 returns a Result
 
->>> print(my_vmax.lspools(108)[1])
+>>> print(my_vmax.lspools(108).output)
 Symmetrix ID: 000000000108
                        S Y M M E T R I X   P O O L S
 ---------------------------------------------------------------------------
@@ -166,7 +191,7 @@ Get Initial Group Name full output by the WWN.
 
 returns a Result
 
->>> print(my_vmax.ign('108', '10:23:45:67:89:0A:BC:DE')[1])
+>>> print(my_vmax.ign('108', '10:23:45:67:89:0A:BC:DE').output)
 Symmetrix ID          : 000000000108
 Initiator Group Name
 --------------------
@@ -180,7 +205,7 @@ Get Initial Group Name, only the Initial Group Name.
 
 returns a Result
 
->>> print(my_vmax.get_ign('108', '10:23:45:67:89:0A:BC:DE')[1])
+>>> print(my_vmax.get_ign('108', '10:23:45:67:89:0A:BC:DE').output)
 IG_LNXDBSRV001
 
 
@@ -191,7 +216,7 @@ Get the Mask View Names with full informations using the Initiator Group Name.
 
 returns a Result
 
->>> print(my_vmax.get_mvn('108', 'IG_DBSERVER_LINUX')[1])
+>>> print(my_vmax.mvn('108', 'IG_DBSERVER_LINUX').output)
 Symmetrix ID          : 000000000108
 Initiator Group Name    : IG_LNXDBSRV001
 Last update time        : 12:46:36 PM on Tue Dec 09,2014
@@ -229,7 +254,7 @@ Get the full Storage Group Name information by the Mask View Name.
 
 returns a Result
 
->>> print(my_vmax.sgn('168', 'MV_LNXDBSRV001')[1])
+>>> print(my_vmax.sgn('168', 'MV_LNXDBSRV001').output)
 Symmetrix ID                : 000000000108
 Masking View Name           : MV_LNXDBSRV001
 Last update time            : 05:32:53 PM on Thu Nov 12,2015
@@ -269,19 +294,19 @@ Get the Storage Group Name by the Mask View Name
 
 returns a Result
 
->>> print(my_vmax.get_sgn('108', 'MV_LNXDBSRV001')[1])
+>>> print(my_vmax.get_sgn('108', 'MV_LNXDBSRV001').output)
 SG_LNXDBSRV001
 
 
 
-* EMC.VMAX.create_dev(SID, COUNT, 'LUN SIZE', 'MEMBER SIZE', 'REGULAR or META','POOL', 'STORAGE GROUP NAME' 'PREPARE or COMMIT')
+* EMC.VMAX.create_dev(SID, COUNT, 'LUN SIZE', 'MEMBER SIZE', 'REGULAR or META', 'POOL', 'STORAGE GROUP NAME', 'PREPARE or COMMIT')
 
 Create and add LUN to Storage Group Name.
 
 returns a Result
 
->>> my_vmax.create_dev('168', 2, '50', '0', 'regular','MYPOOLSAS02',
-'SG_LNXDBSRV001' 'prepare')
+>>> print(my_vmax.create_dev('168', 2, '50', '0', 'regular', 'MYPOOLSAS02',
+...                          'SG_LNXDBSRV001', 'commit').output)
     Establishing a configuration change session...............Established.
     Processing symmetrix 000000000108
     {
@@ -317,6 +342,7 @@ Every method returns a Result_.
 
 * Importing and initializing
 
+>>> import os
 >>> import pystorage
 >>> vnx = pystorage.VNX('naviseccli', '10.0.0.1')
 
@@ -334,7 +360,7 @@ environment or a secret store, never from source.
 List all pools informations.
 
 
->>> print(vnx.pools()[1])
+>>> print(vnx.pools().output)
 Pool Name:  P1SAS600K15
 Pool ID:  0
 Raid Type:  r_5
@@ -374,7 +400,7 @@ LUNs:  806, 677, 198, 896, 479, 768, 620, 708, (...)
 
 Return array with pool names
 
->>> vnx.pool_list()[1]
+>>> vnx.pool_list().output
 ['P1SAS600K15']
 
 
@@ -383,7 +409,7 @@ Return array with pool names
 Return all data about port list from storage
 
 
->>> print(vnx.port_list_all()[1])
+>>> print(vnx.port_list_all().output)
 Information about each HBA:
 HBA UID:                 C0:50:76:05:17:AA:00:2C:C0:50:76:05:17:AA:00:2C
 Server Name:             MYSERVER01
@@ -427,7 +453,7 @@ Information about each port of this HBA:
 
 Get all LUNs IDs used in the pool sorted.
 
->>> print(vnx.get_luns('P1SAS600K15')[1])
+>>> print(vnx.get_luns('P1SAS600K15').output)
 ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11' ...]
 
 
@@ -436,7 +462,7 @@ Get all LUNs IDs used in the pool sorted.
 Get information about specific LUN ID.
 
 
->>> print(vnx.show_lun('3')[1])
+>>> print(vnx.show_lun('3').output)
 LOGICAL UNIT NUMBER 3
 Name:  DB_LUN_3
 UID:  60:06:01:60:20:A0:2D:00:36:1B:B4:88:A3:A9:E1:11
@@ -474,7 +500,7 @@ Performance:  100.00
 
 Get the Hostname on storage by host WWN address.
 
->>> print(vnx.get_hostname('C0:50:76:05:14:5F:00:30')[1])
+>>> print(vnx.get_hostname('C0:50:76:05:14:5F:00:30').output)
 SERVER_DB02
 
 
@@ -482,7 +508,7 @@ SERVER_DB02
 
 Get the Storage Group Name on storage used by host WWN address.
 
->>> print(vnx.get_stggroup('C0:50:76:05:14:5F:00:30')[1])
+>>> print(vnx.get_stggroup('C0:50:76:05:14:5F:00:30').output)
 SG_SERVER_DB2
 
 
@@ -490,7 +516,7 @@ SG_SERVER_DB2
 
 Get all informations about the specific storage group name.
 
->>> print(vnx.show_stggroup('SG_SERVER_DB2')[1])
+>>> print(vnx.show_stggroup('SG_SERVER_DB2').output)
 Storage Group Name:    SG_SERVER_DB2
 Storage Group UID:     D2:F2:E2:05:89:2F:E3:11:B6:12:00:60:16:38:6D:4F
 HBA/SP Pairs:
@@ -530,28 +556,31 @@ Shareable:             YES
 
 Get all the HLU IDs in use on the Storage Group Name
 
->>> print(vnx.get_hlu_stggroup('SG_SERVER_DB2')[1])
+>>> print(vnx.get_hlu_stggroup('SG_SERVER_DB2').output)
 ['0', '1', '2', '3', '4', '5', '6']
 
 
-* EMC.VNX.create_dev('address', 'lun_size', 'pool_name', 'LUN ID', 'LUN', lun_type="NonThin")
+* EMC.VNX.create_dev('address', 'lun_size', 'pool_name', 'LUN ID', 'LUN NAME', lun_type="NonThin")
 
-Create LUN on specific pool
+Create LUN on specific pool. Pass ``None`` as the address to use the first
+storage processor.
 
->>> vnx.create_dev('10.0.0.1', 50, 'P1SAS600K15', '103' 'DB2_LUN_103', lun_type="NonThin"):
+>>> vnx.create_dev('10.0.0.1', 50, 'P1SAS600K15', '103', 'DB2_LUN_103', lun_type="NonThin").ok
+True
 
 
-* EMC.VNX.mapping_dev('STORAGE GROUP NAME', 'HLU ID', 'LUN ID'):
+* EMC.VNX.mapping_dev('STORAGE GROUP NAME', 'HLU ID', 'LUN ID')
 
 Add (Mapping) of LUN to Storage Group Name
 
->>> vnx.mapping_dev('SG_SERVER_DB2', '7', '103')
+>>> vnx.mapping_dev('SG_SERVER_DB2', '7', '103').ok
+True
 
 
 .. _IBM.DS8K:
 
-IBM.DSK8K
----------
+IBM.DS8K
+--------
 
 Class IBM.DS8K() works with IBM DS8000 System Storage family.
 
@@ -568,17 +597,17 @@ http://www-01.ibm.com/support/knowledgecenter/#!/STUVMB/com.ibm.storage.ssic.hel
 * Importing and initializing
 
 >>> import pystorage
->>> dscli_path = '/opt/ibm/dscli'
->>> dscli_profile_path = '/opt/ibm/dscli/profile/'
->>> my_ds8k = pystorage.IBM.DS8K(dscli_path, dscli_profile_path+'dscli.profile_wxyz')
+>>> dscli_bin = '/opt/ibm/dscli/dscli'
+>>> dscli_profile = '/opt/ibm/dscli/profile/dscli.profile_wxyz'
+>>> my_ds8k = pystorage.IBM.DS8K(dscli_bin, dscli_profile)
 
-* IBM.lsextpool()
+* IBM.DS8K.lsextpool()
 
 List all available pools, full output.
 
 returns a Result
 
->>> print(my_ds8k.lsextpool()[1])
+>>> print(my_ds8k.lsextpool().output)
 Date/Time: January 21, 2016 10:34:07 AM BRST IBM DSCLI Version: 7.7.5.61 DS: IBM.2107-82BWXYZ
 Name ID stgtype rankgrp status availstor (2^30B) %allocated available reserved numvols
 ======================================================================================
@@ -588,12 +617,12 @@ P2   P2 fb            0  below             11995         66     11995        0  
 P3   P3 fb            1  below             12123         65     12123        0     422
 
 
-* IBM.lshostconnect('WWPN')
+* IBM.DS8K.lshostconnect('WWPN')
 
 Get the list of hosts. If used with WWPN (optional) returns informations from
 specified WWPN host.
 
->>> print(my_ds8k.lshostconnect('10234567890abcde')[1])
+>>> print(my_ds8k.lshostconnect('10234567890abcde').output)
 Date/Time: January 21, 2016 10:36:55 AM BRST IBM DSCLI Version: 7.7.5.61 DS: IBM.2107-82BWXYZ
 Name                 ID   WWPN             HostType  Profile            portgrp volgrpID ESSIOport
 ==================================================================================================
@@ -602,33 +631,33 @@ LNXDBSRV001_TESTS    03DB 10234567890ABCDE LinuxRHEL Intel - Linux RHEL       0 
 
 
 
-* IBM.get_hostname('WWPN')
+* IBM.DS8K.get_hostname('WWPN')
 
 Get the hostname from host by the WWPN.
 
->>> print(my_ds8k.get_hostname('10234567890abcde')[1])
+>>> print(my_ds8k.get_hostname('10234567890abcde').output)
 LNXDBSRV001_TESTS
 
 
 
-* IBM.get_id('WWPN')
+* IBM.DS8K.get_id('WWPN')
 
 Get the id from host by the WWPN.
 
->>> print(my_ds8k.get_hostname('10234567890abcde')[1])
+>>> print(my_ds8k.get_id('10234567890abcde').output)
 03DB
 
 
 
-* IBM.get_volgrpid('WWPN')
+* IBM.DS8K.get_volgrpid('WWPN')
 
 Get the Volume Group ID from host by the WWPN.
 
->>> print(my_ds8k.get_volgrpid('10234567890abcde')[1])
+>>> print(my_ds8k.get_volgrpid('10234567890abcde').output)
 V334
 
 
-* IBM.lsfbvol()
+* IBM.DS8K.lsfbvol()
 
 List all fixed block volumes in a storage.
 Arguments can be used IBM.DS8K.lsfbvol('args')
@@ -644,7 +673,7 @@ ID use:
 
 IBM.DS8K.lsfbvol('-lss LSS_ID')
 
->>> print(my_ds8k.lsfbvol('-lss 01'))
+>>> print(my_ds8k.lsfbvol('-lss 01').output)
 Date/Time: January 21, 2016 11:55:35 AM BRST IBM DSCLI Version: 7.7.5.61 DS: IBM.2107-82BWXYZ
 Name        ID   accstate datastate configstate deviceMTM datatype extpool cap (2^30B) cap (10^9B) cap (blocks)
 ===================================================================================================================
@@ -659,18 +688,18 @@ LUN_0102    0002 Online   Normal    Normal      2107-900  FB 512   P1           
 
 Create the fbvol(s) and allocate to the Volume Group.
 
->>> print(my_ds8k.mkfbvol('P1', 50, 'LUN_', 'V334', '0100 0101 0102 0103'))
+>>> print(my_ds8k.mkfbvol('P1', 50, 'LUN_', 'V334', '0100 0101 0102 0103').output)
 FB volume 0100 successfully created.
 FB volume 0101 successfully created.
 FB volume 0102 successfully created.
 FB volume 0103 successfully created.
 
 
-* IBM.DSK8K.chvolgrp(vol_address, vol_group):
+* IBM.DS8K.chvolgrp(vol_address, vol_group)
 
 Add a volume in another volume group.
 
->>> my_ds8k.chvolgrp('0101-0103', 'V335')
+>>> print(my_ds8k.chvolgrp('0101-0103', 'V335').output)
 Volume group V335 successfully modified.
 
 
@@ -686,7 +715,10 @@ The development tools are the ``dev`` dependency group of ``pyproject.toml``.
     $ uv run ruff check .
     $ uv run coverage run -m pytest
     $ uv run coverage report       # fails under 100% of lines and branches
-    $ uv run mutmut run            # mutation testing
+    $ uv run mutmut run            # mutation testing; CI fails under 95%
+
+Ruff also holds the code to current Python idioms (f-strings, ``pathlib``,
+sorted imports), and public functions carry return annotations.
 
 No array is needed to run the tests. ``tests/test_unit.py`` checks each
 command line and each parser. ``tests/test_integration.py`` and
@@ -715,4 +747,4 @@ Important
 EMC, SYMCLI and VMAX are trademarks of EMC in the United States, other
 countries, or both.
 
-IBM and DS are trademarks of EMC in the United States, other countries, or both.
+IBM and DS are trademarks of IBM in the United States, other countries, or both.
