@@ -12,14 +12,14 @@ def gb2cyl(size):
       (+1093 cylinders for GB).
       Samples:
         . 10GB LUN has 10924 cylinders
-        . 15GB LUN has 10*10924 + 5*1093 cylinders
+        . 15GB LUN has 10924 + 5*1093 cylinders
         . 23GB LUN has 10924*2 + 3*1093 cylinders
-    - LUN >= 50 (ad multiples) has 54626 (+10924 for 10GB multiples and
+    - LUN >= 50 (and multiples) has 54620 (+10924 for 10GB multiples and
       +1093 cylinder per GB)
       Samples:
         . 50GB LUN has 54620 cylinders
         . 53GB LUN has 54620 + 3*1093  cylinders
-        . 75GB LUN has 54620 + 2*10924 + 1093 cylinders
+        . 75GB LUN has 54620 + 2*10924 + 5*1093 cylinders
 
     :param size: size of lun in GB
 
@@ -32,7 +32,7 @@ def gb2cyl(size):
     fifty_gb = 54620
 
     def base10(valueb10):
-        int10 = valueb10 / 10
+        int10 = valueb10 // 10
         flt10 = valueb10 % 10
 
         result_b10 = (int10 * teen_gb) + (flt10 * gb)
@@ -40,7 +40,7 @@ def gb2cyl(size):
 
     def base50(valueb50):
 
-        int50 = valueb50 / 50
+        int50 = valueb50 // 50
         flt50 = valueb50 % 50
 
         if flt50 == 0:

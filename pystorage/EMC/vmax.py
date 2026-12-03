@@ -2,6 +2,9 @@
 # -*- coding: utf-8 -*-
 #
 #
+import re
+import shlex
+
 from pystorage import calc
 from pystorage import runsub
 
@@ -42,7 +45,7 @@ class VMAX(object):
         :return: the return code and list of storages
         """
 
-        symcfg_list_cmd = '{0}/symcfg list'.format(self.symcli_path)
+        symcfg_list_cmd = ['{0}/symcfg'.format(self.symcli_path), 'list']
         symcfg_list_out = runsub.cmd(symcfg_list_cmd)
 
         return symcfg_list_out
@@ -56,10 +59,12 @@ class VMAX(object):
         :return: the return code and pools without legend.
         """
 
-        self.validate_args()
+        invalid = self.validate_args()
+        if invalid:
+            return [1, invalid]
 
-        lspools_cmd = '{0}/symcfg -sid {1} list -pool {2}'.format(
-            self.symcli_path, sid, args)
+        lspools_cmd = ['{0}/symcfg'.format(self.symcli_path), '-sid',
+                       str(sid), 'list', '-pool'] + shlex.split(args)
 
         lspools_out = runsub.cmd(lspools_cmd)
 
@@ -77,10 +82,12 @@ class VMAX(object):
         :return: array with return code and full output of IGN.
         """
 
-        self.validate_args()
+        invalid = self.validate_args()
+        if invalid:
+            return [1, invalid]
 
-        ign_cmd = "{0}/symaccess -sid {1} -type init list -wwn {2}".format(
-            self.symcli_path, sid, wwn)
+        ign_cmd = ['{0}/symaccess'.format(self.symcli_path), '-sid',
+                   str(sid), '-type', 'init', 'list', '-wwn', str(wwn)]
 
         ign_out = runsub.cmd(ign_cmd)
 
@@ -95,7 +102,9 @@ class VMAX(object):
         :return: array with return code and only Initiator Group Name.
         """
 
-        self.validate_args()
+        invalid = self.validate_args()
+        if invalid:
+            return [1, invalid]
 
         ign_out = self.ign(sid, wwn)
 
@@ -103,7 +112,8 @@ class VMAX(object):
             # spliting in lines
             ign_out_splitted = ign_out[1].split('\n')
             # cleaning the empty elements (filter) and removing whitespaces
-            ign_out_splitted = filter(None, ign_out_splitted)[-1].split()[0]
+            ign_out_splitted = list(
+                filter(None, ign_out_splitted))[-1].split()[0]
             return ign_out[0], ign_out_splitted
         else:
             return ign_out
@@ -117,8 +127,8 @@ class VMAX(object):
         :return: the return code and full Mask View Name informations.
         """
 
-        mvn_cmd = "{0}/symaccess -sid {1} -type init show {2}".format(
-            self.symcli_path, sid, ign)
+        mvn_cmd = ['{0}/symaccess'.format(self.symcli_path), '-sid',
+                   str(sid), '-type', 'init', 'show', str(ign)]
 
         mvn_out = runsub.cmd(mvn_cmd)
 
@@ -132,7 +142,9 @@ class VMAX(object):
 
         :return: the return code and only Mask View Name.
         """
-        self.validate_args()
+        invalid = self.validate_args()
+        if invalid:
+            return [1, invalid]
 
         mvn_out = self.mvn(sid, ign)
 
@@ -161,10 +173,12 @@ class VMAX(object):
          :return: the return code and full output Storage Group Name.
          """
 
-        self.validate_args()
+        invalid = self.validate_args()
+        if invalid:
+            return [1, invalid]
 
-        sgn_cmd = '{0}/symaccess -sid {1} show view {2}'.format(
-            self.symcli_path, sid, mvn)
+        sgn_cmd = ['{0}/symaccess'.format(self.symcli_path), '-sid',
+                   str(sid), 'show', 'view', str(mvn)]
 
         sgn_out = runsub.cmd(sgn_cmd)
 
@@ -178,7 +192,9 @@ class VMAX(object):
 
          :return: the return code and only Storage Group Name.
          """
-        self.validate_args()
+        invalid = self.validate_args()
+        if invalid:
+            return [1, invalid]
 
         sgn_out = self.sgn(sid, mvn)
 
@@ -206,48 +222,46 @@ class VMAX(object):
         :return: returns the return code and output of allocation
         """
 
-        # convert size GB to CYL
-        lun_size = calc.gb2cyl(int(lun_size))
-        member_size = calc.gb2cyl(int(member_size))
-
         # args validation
-        self.validate_args()
+        invalid = self.validate_args()
+        if invalid:
+            return [1, invalid]
         if (action != 'prepare') and (action != 'commit'):
             return [1, 'The parameter action need to be prepare or commit.']
 
+        # The pool and the storage group are written into the symconfigure
+        # command text, where a ; or a , would start another statement or
+        # clause.
+        for name in (pool, sgn):
+            if not re.match(r'^[\w.-]+$', str(name)):
+                return [1, 'The name {0!r} is not valid.'.format(name)]
+
+        # convert size GB to CYL
+        lun_size = calc.gb2cyl(int(lun_size))
+        member_size = calc.gb2cyl(int(member_size))
+        count = int(count)
+
         if lun_type == 'meta':
-            create_dev_cmd = '{0}/symconfigure -sid {1} -cmd \"' \
-                             'create dev count={2}, size={3} CYL, ' \
-                             'emulation=FBA, config=TDEV, ' \
-                             'meta_member_size={4} CYL, ' \
-                             'meta_config=striped, binding to pool={5}, ' \
-                             'sg={6} ;\" {7} -v -nop' \
-                .format(self.symcli_path,
-                        sid,
-                        count,
-                        lun_size,
-                        member_size,
-                        pool,
-                        sgn,
-                        action)
+            create_dev_text = 'create dev count={0}, size={1} CYL, ' \
+                              'emulation=FBA, config=TDEV, ' \
+                              'meta_member_size={2} CYL, ' \
+                              'meta_config=striped, binding to pool={3}, ' \
+                              'sg={4} ;'.format(count, lun_size, member_size,
+                                                pool, sgn)
 
         elif lun_type == 'regular':
-
-            create_dev_cmd = '{0}/symconfigure -sid {1} -cmd \"' \
-                             'create dev count={2}, size={3} CYL, ' \
-                             'emulation=FBA , config=TDEV , ' \
-                             'binding to pool={4}, sg={5} ;\" {6} -v -nop' \
-                .format(self.symcli_path,
-                        sid,
-                        count,
-                        lun_size,
-                        pool,
-                        sgn,
-                        action)
+            create_dev_text = 'create dev count={0}, size={1} CYL, ' \
+                              'emulation=FBA , config=TDEV , ' \
+                              'binding to pool={2}, sg={3} ;'.format(
+                                  count, lun_size, pool, sgn)
 
         else:
             return [1, 'argument dev_type is not valid. use: meta or regular']
 
-        create_dev_out = runsub.cmd(create_dev_cmd, True)
+        create_dev_cmd = ['{0}/symconfigure'.format(self.symcli_path),
+                          '-sid', str(sid), '-cmd', create_dev_text,
+                          action, '-v', '-nop']
+
+        create_dev_out = runsub.cmd(create_dev_cmd)
 
         return create_dev_out

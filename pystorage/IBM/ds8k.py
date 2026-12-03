@@ -1,11 +1,13 @@
 #!/usr/bin/env python
-from __future__ import annotations
+# -*- coding: utf-8 -*-
+#
+#
+import shlex
 
-from typing import List, Tuple
 from pystorage import runsub
 
 
-class DS8K:
+class DS8K(object):
     """Class IBM.DS8K() works with IBM DS8000 System Storage family.
 
     Is necessary a DSCLI installed and configured using profile files by
@@ -25,7 +27,7 @@ class DS8K:
     [return code, error, output]
     """
 
-    def __init__(self, dscli_bin: str, dscli_profile: str) -> None:
+    def __init__(self, dscli_bin, dscli_profile):
         """Required values:
 
         :param dscli_bin: Path of DSCLI binary
@@ -34,24 +36,39 @@ class DS8K:
 
         self.dscli_bin = dscli_bin
         self.dscli_profile = dscli_profile
-        self.base_cmd = f"{self.dscli_bin} -cfg {self.dscli_profile}"
+        self.base_cmd = [self.dscli_bin, '-cfg', self.dscli_profile]
 
-    def __repr__(self) -> str:
+    def __repr__(self):
         """Representation
 
         :return: representation (<DS8K>).
         """
 
-        return "<pystorage.IBM.DS8K>"
+        representation = '<pystorage.IBM.DS8K>'
+        return representation
 
-    def _check_internal_rc(self, return_internal: List[str]) -> List[str]:
-        if "CMUC00234I" in return_internal[1].split("\n")[1]:
+    def _check_internal_rc(self, return_internal):
+        lines = return_internal[1].split('\n')
+        if len(lines) > 1 and "CMUC00234I" in lines[1]:
             return [3, return_internal[1]]
 
         else:
             return return_internal
 
-    def lsextpool(self, args: str = "") -> List[str]:
+    def _host_field(self, wwpn, column):
+        host_out = self._check_internal_rc(self.lshostconnect(wwpn))
+
+        if host_out[0] != 0:
+            return host_out
+
+        # The host is the first line under the two header lines and the
+        # rule. Output in any other shape is reported, not guessed at.
+        try:
+            return host_out[0], host_out[1].split('\n')[3].split()[column]
+        except IndexError:
+            return [1, 'Unexpected lshostconnect output', host_out[1]]
+
+    def lsextpool(self, args=''):
         """Get the available pools on DS.
 
         :param args: use to pass some arguments such as -l .
@@ -59,12 +76,12 @@ class DS8K:
         :return: array as [return code, output].
         """
 
-        lsextpool_cmd = f"{self.base_cmd} lsextpool {args}"
+        lsextpool_cmd = self.base_cmd + ['lsextpool'] + shlex.split(args)
         lsextpool_out = runsub.cmd(lsextpool_cmd)
 
         return lsextpool_out
 
-    def lshostconnect(self, wwpn: str | None = None) -> List[str]:
+    def lshostconnect(self, wwpn=None):
         """Get the list of hosts.
 
         If used with WWPN return informations from specified WWPN host.
@@ -75,77 +92,58 @@ class DS8K:
         """
 
         if wwpn is None:
-            lshostconnect_cmd = f"{self.base_cmd} lshostconnect"
+            lshostconnect_cmd = self.base_cmd + ['lshostconnect']
+
         else:
-            lshostconnect_cmd = f"{self.base_cmd} lshostconnect -wwpn {wwpn}"
+            lshostconnect_cmd = self.base_cmd + ['lshostconnect', '-wwpn',
+                                                 str(wwpn)]
 
         lshostconnect_out = runsub.cmd(lshostconnect_cmd)
 
         return lshostconnect_out
 
-    def get_hostname(self, wwpn: str = "") -> Tuple[int, str] | List[str]:
+    def get_hostname(self, wwpn=''):
         """Get the hostname from host by the WWPN.
 
         :param wwpn: The WWPN from the host that you want to get the name.
 
-        :return: tuple as (return code, hostname) or List[str] as [return code, error, output].
+        :return: array as [return code, output].
         """
 
-        hostname_out = self.lshostconnect(wwpn)
-        hostname_out = self._check_internal_rc(hostname_out)
+        return self._host_field(wwpn, 0)
 
-        if hostname_out[0] == 0;        if hostname_out[0] == 0:
-            hostname_splitted = hostname_out[1].split("\n")[3].split()[0]
-            return hostname_out[0], hostname_splitted
-        else:
-            return hostname_out
-
-    def get_id(self, wwpn: str = "") -> Tuple[int, str] | List[str]:
+    def get_id(self, wwpn=''):
         """Get the hostname from host by the WWPN.
 
         :param wwpn: The WWPN from the host that you want to get the name.
 
-        :return: tuple as (return code, ID) or List[str] as [return code, error, output].
+        :return: array as [return code, output].
         """
 
-        id_out = self.lshostconnect(wwpn)
-        id_out = self._check_internal_rc(id_out)
+        return self._host_field(wwpn, 1)
 
-        if id_out[0] == 0:
-            id_splitted = id_out[1].split("\n")[3].split()[1]
-            return id_out[0], id_splitted
-        else:
-            return id_out
-
-    def get_volgrpid(self, wwpn: str = "") -> Tuple[int, str] | List[str]:
+    def get_volgrpid(self, wwpn=''):
         """Get the Volume Group ID from host by the WWPN.
 
         :param wwpn: The WWPN from the host that you want to get the Vol Group
         ID.
 
-        :return: tuple as (return code, volgrpid) or List[str] as [return code, error, output].
+        :return: array as [return code, output].
         """
 
-        volgrpid_out = self.lshostconnect(wwpn)
-        volgrpid_out = self._check_internal_rc(volgrpid_out)
+        return self._host_field(wwpn, -2)
 
-        if volgrpid_out[0] == 0:
-            volgrpid_splitted = volgrpid_out[1].split("\n")[3].split()[-2]
-            return volgrpid_out[0], volgrpid_splitted
-        else:
-            return volgrpid_out
-
-    def lsfbvol(self, args: str = "") -> List[str]:
+    def lsfbvol(self, args=''):
         """List all fixed block volumes in a storage.
 
         Arguments can be used IBM.DS8K.lsfbvol('args')
 
         Suggestions:
 
-        - To get all volumes for a specific Volume Group use:
+        - To get all volumes for a specificl Volume Group use:
             IBM.DS8K.lsfbvol('-volgrp VOL_GROUP_ID')
 
-        - To get all volumes with IDs that contain the specified logical
+        - To get all  volumes with IDs that contain the specified logical
         subsystem ID use:
             IBM.DS8K.lsfbvol('-lss LSS_ID'
 
@@ -154,19 +152,13 @@ class DS8K:
         :return: array as [return code, output].
         """
 
-        lsfbvol_cmd = f"{self.base_cmd} lsfbvol {args}"
+        lsfbvol_cmd = self.base_cmd + ['lsfbvol'] + shlex.split(args)
         lsfbvol_out = runsub.cmd(lsfbvol_cmd)
 
         return lsfbvol_out
 
-    def mkfbvol(
-        self,
-        pool: str | None = None,
-        size: str | None = None,
-        prefix: str | None = None,
-        vol_group: str | None = None,
-        address: str | None = None,
-    ) -> List[str]:
+    def mkfbvol(self, pool=None, size=None, prefix=None, vol_group=None,
+                address=None):
         """Create the fbvol(s) and allocate to the Volume Group.
 
         :param pool: the extpool option
@@ -178,5 +170,30 @@ class DS8K:
         :return: array as [return code, output].
         """
 
-        mkfbvol_cmd = (
-            f"{self.base_cmd} mkfbvol -extpool
+        mkfbvol_cmd = self.base_cmd + [
+            'mkfbvol', '-extpool', str(pool), '-cap', str(size),
+            '-name', '{0}_#h'.format(prefix), '-eam', 'rotateexts',
+            '-sam', 'ese', '-volgrp', str(vol_group)]
+        # Several volume addresses arrive as one string.
+        mkfbvol_cmd += shlex.split(str(address))
+
+        mkfbvol_out = runsub.cmd(mkfbvol_cmd)
+
+        return mkfbvol_out
+
+    def chvolgrp(self, vol_address, vol_group):
+        """Add a volume in another volume group.
+
+        :param vol_address: volume addres from the LUN
+        :param vol_group: volume group ID
+
+        :return: array as [return code, output].
+        """
+
+        chvolgrp_cmd = self.base_cmd + ['chvolgrp', '-action', 'add',
+                                        '-volume', str(vol_address),
+                                        str(vol_group)]
+
+        chvolgrp_out = runsub.cmd(chvolgrp_cmd)
+
+        return chvolgrp_out

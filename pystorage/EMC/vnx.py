@@ -2,6 +2,8 @@
 # -*- coding: utf-8 -*-
 #
 #
+import re
+
 from pystorage import runsub
 
 
@@ -16,8 +18,17 @@ class VNX(object):
     """
 
     def __init__(self, naviseccli_path='', fst_address='', sec_address='',
-                 user='admin', password='password', scope='0'):
-        """:param naviseccli_path: Path installation of NAVISECCLI"""
+                 user=None, password=None, scope='0'):
+        """:param naviseccli_path: Path installation of NAVISECCLI
+        :param fst_address: address of the first storage processor
+        :param sec_address: address of the second storage processor
+        :param user: user to store in the NAVISECCLI security file. Leave
+                     it out when the security file already exists.
+        :param password: password of the user. NAVISECCLI takes it as an
+                         argument, so it is visible in the process list
+                         while the security file is written.
+        :param scope: scope of the user (0 global, 1 local, 2 LDAP)
+        """
 
         self.naviseccli_path = naviseccli_path
         self.fst_address = fst_address
@@ -40,21 +51,17 @@ class VNX(object):
 
         """
 
-        init_1ip_cmd = '{0} -h {1} -addusersecurity -user {2} ' \
-                       '-password {3} -scope {4}'.format(self.naviseccli_path,
-                                                         self.fst_address,
-                                                         self.user,
-                                                         self.password,
-                                                         self.scope)
+        # Without credentials the security file the operator already
+        # created is used as it is.
+        if self.user is None or self.password is None:
+            return
 
-        init_2ip_cmd = '{0} -h {1} -addusersecurity -user {2} ' \
-                       '-password {3} -scope {4}'.format(self.naviseccli_path,
-                                                         self.sec_address,
-                                                         self.user,
-                                                         self.password,
-                                                         self.scope)
-        runsub.cmd(init_1ip_cmd)
-        runsub.cmd(init_2ip_cmd)
+        for address in (self.fst_address, self.sec_address):
+            if address:
+                runsub.cmd([self.naviseccli_path, '-h', address,
+                            '-addusersecurity', '-user', self.user,
+                            '-password', self.password,
+                            '-scope', str(self.scope)])
 
     def _validate_wwn(self, wwn='None'):
         """Validate and format the WWN.
@@ -69,15 +76,12 @@ class VNX(object):
         """
 
         # adjust any WWN
-        wwn = wwn.replace(':', '')
-        wwn = ':'.join(s.encode('hex') for s in wwn.decode('hex'))
-        wwn = wwn.upper()
+        wwn = wwn.replace(':', '').upper()
 
-        if len(wwn) == 23:
-            return 0, wwn
-
-        else:
+        if not re.match(r'^[0-9A-F]{16}$', wwn):
             return 1, 'Invalid WWN: {0}'.format(wwn)
+
+        return 0, ':'.join(wwn[i:i + 2] for i in range(0, 16, 2))
 
     def pools(self):
         """List all storage pools from VNX
@@ -90,10 +94,8 @@ class VNX(object):
         """
 
         self._init_vnx()
-        pools_cmd = '{0} -h {1} storagepool -list'.format(
-            self.naviseccli_path,
-            self.fst_address
-        )
+        pools_cmd = [self.naviseccli_path, '-h', self.fst_address,
+                     'storagepool', '-list']
         pools_out = runsub.cmd(pools_cmd)
 
         return pools_out
@@ -131,10 +133,8 @@ class VNX(object):
                  [return code, error, output]
         """
 
-        port_list_cmd = '{0} -h {1} port -list'.format(
-            self.naviseccli_path,
-            self.fst_address
-        )
+        port_list_cmd = [self.naviseccli_path, '-h', self.fst_address,
+                         'port', '-list']
         port_list_out = runsub.cmd(port_list_cmd)
 
         return port_list_out
@@ -150,25 +150,26 @@ class VNX(object):
                  [return code, error, output]
         """
 
-        list_luns_cmd = "{0} -h {1} storagepool -list -name \'{2}\'".format(
-            self.naviseccli_path,
-            self.fst_address,
-            pool_name)
+        list_luns_cmd = [self.naviseccli_path, '-h', self.fst_address,
+                         'storagepool', '-list', '-name', str(pool_name)]
 
-        list_luns_out = runsub.cmd(list_luns_cmd, shell=True)
+        list_luns_out = runsub.cmd(list_luns_cmd)
+
+        if list_luns_out[0] != 0:
+            return list_luns_out
 
         luns_ids = []
-        if list_luns_out[0] == 0:
-            for line in list_luns_out[1].split('\n'):
-                if line.startswith('LUNs:'):
-                    luns_id_nf = line.split('LUNs: ')[1].strip()
-                    for id_lines in luns_id_nf.split(','):
+        for line in list_luns_out[1].split('\n'):
+            if line.startswith('LUNs:'):
+                for id_lines in line[len('LUNs:'):].split(','):
+                    if id_lines.strip().isdigit():
                         luns_ids.append(id_lines.strip())
 
         luns_ids.sort(key=int)
 
         if len(luns_ids) == 0:
-            return 1, 'No LUNs founds in Storage Pool \'{0}\''.format(pool_name)
+            return 1, 'No LUNs founds in Storage Pool \'{0}\''.format(
+                pool_name)
 
         else:
             return 0, luns_ids
@@ -184,12 +185,8 @@ class VNX(object):
                  [return code, error, output]
         """
 
-        show_lun_cmd = "{0} -h {1} lun -list -l {2}".format(
-            self.naviseccli_path,
-            self.fst_address,
-            lun_id
-
-        )
+        show_lun_cmd = [self.naviseccli_path, '-h', self.fst_address,
+                        'lun', '-list', '-l', str(lun_id)]
 
         show_lun_out = runsub.cmd(show_lun_cmd)
 
@@ -288,12 +285,11 @@ class VNX(object):
                  [return code, error, output]
         """
 
-        show_stggroup_cmd = "{0} -h {1} storagegroup " \
-                            "-list -gname \'{2}\'".format(self.naviseccli_path,
-                                                          self.fst_address,
-                                                          stggroup_name)
+        show_stggroup_cmd = [self.naviseccli_path, '-h', self.fst_address,
+                             'storagegroup', '-list', '-gname',
+                             str(stggroup_name)]
 
-        show_stggroup_out = runsub.cmd(show_stggroup_cmd, shell=True)
+        show_stggroup_out = runsub.cmd(show_stggroup_cmd)
 
         return show_stggroup_out
 
@@ -311,7 +307,7 @@ class VNX(object):
         show_stggroup = self.show_stggroup(stggroup_name)
 
         if show_stggroup[0] != 0:
-            return 0
+            return show_stggroup
 
         start_line = "----------     ----------\n"
         hlu_list = []
@@ -324,11 +320,7 @@ class VNX(object):
                 except IndexError:
                     break
 
-            if len(hlu_list) < 1:
-                return 1, hlu_list
-
-            else:
-                return 0, hlu_list
+            return 0, hlu_list
 
         except IndexError:
             return 0, hlu_list
@@ -337,7 +329,7 @@ class VNX(object):
                    lu=None, lun_name=None, lun_type="NonThin"):
         """Create LUN on specific pool
 
-        :param address: address of storage
+        :param address: address of storage (default: the first address)
         :param lun_size:  size of lun in GB (ex: 50GB)
         :param pool_name: pool name
         :param lu: LUN ID on pool
@@ -350,17 +342,16 @@ class VNX(object):
                  [return code, error, output]
         """
 
-        create_dev_cmd = "{0} -h {1} lun -create -type {6} -capacity {2} " \
-                         "-sq gb -poolName {3} -aa 1 -l {4} -name " \
-                         "{5}".format(self.naviseccli_path,
-                                      address,
-                                      lun_size,
-                                      pool_name,
-                                      lu,
-                                      lun_name,
-                                      lun_type)
+        if address is None:
+            address = self.fst_address
 
-        create_dev_cmd_out = runsub.cmd(create_dev_cmd, shell=True)
+        create_dev_cmd = [self.naviseccli_path, '-h', address,
+                          'lun', '-create', '-type', lun_type,
+                          '-capacity', str(lun_size), '-sq', 'gb',
+                          '-poolName', str(pool_name), '-aa', '1',
+                          '-l', str(lu), '-name', str(lun_name)]
+
+        create_dev_cmd_out = runsub.cmd(create_dev_cmd)
         return create_dev_cmd_out
 
     def mapping_dev(self, stggroup='None', hlu='None', alu='None'):
@@ -376,16 +367,12 @@ class VNX(object):
                  [return code, error, output]
         """
 
-        mapping_dev_cmd = "{0} -h {1} -user {2} -password {3} -scope {4} " \
-                          "storagegroup -addhlu -gname {5} -hlu {6} -alu " \
-                          "{7}".format(self.naviseccli_path,
-                                       self.fst_address,
-                                       self.user,
-                                       self.password,
-                                       self.scope,
-                                       stggroup,
-                                       hlu,
-                                       alu)
+        # The security file answers for the user, so the password is not
+        # repeated on this command line.
+        self._init_vnx()
+        mapping_dev_cmd = [self.naviseccli_path, '-h', self.fst_address,
+                           'storagegroup', '-addhlu', '-gname', str(stggroup),
+                           '-hlu', str(hlu), '-alu', str(alu)]
 
-        mapping_dev_cmd_out = runsub.cmd(mapping_dev_cmd, shell=True)
+        mapping_dev_cmd_out = runsub.cmd(mapping_dev_cmd)
         return mapping_dev_cmd_out
