@@ -1,13 +1,9 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-#
-#
 import shlex
 
 from pystorage import runsub
 
 
-class DS8K(object):
+class DS8K:
     """Class IBM.DS8K() works with IBM DS8000 System Storage family.
 
     Is necessary a DSCLI installed and configured using profile files by

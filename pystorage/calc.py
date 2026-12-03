@@ -1,9 +1,3 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-#
-#
-
-
 def gb2cyl(size):
     """This function calculate the number of cylinders.
 

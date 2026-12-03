@@ -1,7 +1,3 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-#
-#
 import subprocess
 import sys
 import unittest
@@ -82,12 +78,6 @@ class TestRunsub(unittest.TestCase):
                           'import sys; print(sys.argv[1:])',
                           'a b; echo $HOME `id`'])
         self.assertEqual(out, (0, "['a b; echo $HOME `id`']\n"))
-
-    def test_a_string_is_split_with_quoting(self):
-        with mock.patch.object(subprocess, 'run') as run:
-            run.return_value = mock.Mock(returncode=0, stdout='', stderr='')
-            runsub.cmd("cli -name 'Pool 1'")
-        self.assertEqual(run.call_args[0][0], ['cli', '-name', 'Pool 1'])
 
     def test_a_command_that_never_answers_is_an_error(self):
         with mock.patch.object(runsub, 'TIMEOUT', 0.2):
@@ -347,9 +337,6 @@ class TestVNX(unittest.TestCase):
             ['storagegroup', '-list', '-gname', 'SG 1'],
             ['port', '-list']])
 
-
-if __name__ == '__main__':
-    unittest.main()
 
 
 def sent(cmd):

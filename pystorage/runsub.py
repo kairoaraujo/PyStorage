@@ -1,8 +1,3 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-#
-#
-import shlex
 import subprocess
 
 # A vendor CLI waits forever on an array it cannot reach. Raise this before
@@ -16,15 +11,11 @@ def cmd(command_line):
     The command is never given to a shell, so an argument is passed to the
     program exactly as it is, whatever characters it holds.
 
-    :param command_line: the command as a list of arguments. A string is
-                         split into arguments with shell quoting rules.
+    :param command_line: the command as a list of arguments.
     :return: return code and the output of command or error
              if return code is different of 0 (error) the return is, return
              code, error output and output.
     """
-
-    if isinstance(command_line, str):
-        command_line = shlex.split(command_line)
 
     try:
         # Running the vendor program the caller names is this module's job;

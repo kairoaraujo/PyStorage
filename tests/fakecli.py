@@ -1,6 +1,3 @@
-# -*- coding: utf-8 -*-
-#
-#
 """Stand-ins for DSCLI, SYMCLI and NAVISECCLI.
 
 No array is available to the tests, so these programs answer the commands

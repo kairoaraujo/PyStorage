@@ -1,7 +1,3 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-#
-#
 """Whole provisioning jobs, start to finish.
 
 No array is reachable from a test run, so the far end is the stand-in

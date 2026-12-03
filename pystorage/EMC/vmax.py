@@ -1,7 +1,3 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-#
-#
 import re
 import shlex
 
@@ -9,7 +5,7 @@ from pystorage import calc
 from pystorage import runsub
 
 
-class VMAX(object):
+class VMAX:
     """Class EMC.VMAX() works with EMC VMAX Storage 1 and 2.
 
     Is necessary a SYMCLI installed and working well with your environment.
@@ -102,10 +98,6 @@ class VMAX(object):
         :return: array with return code and only Initiator Group Name.
         """
 
-        invalid = self.validate_args()
-        if invalid:
-            return [1, invalid]
-
         ign_out = self.ign(sid, wwn)
 
         if ign_out[0] == 0:
@@ -192,9 +184,6 @@ class VMAX(object):
 
          :return: the return code and only Storage Group Name.
          """
-        invalid = self.validate_args()
-        if invalid:
-            return [1, invalid]
 
         sgn_out = self.sgn(sid, mvn)
 

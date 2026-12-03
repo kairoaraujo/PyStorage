@@ -93,7 +93,7 @@ List all Storages Disk available.
 
 returns array [return code, output]
 
->>> print my_vmax.list()[1]
+>>> print(my_vmax.list()[1])
                                 S Y M M E T R I X
                                        Mcode    Cache      Num Phys  Num Symm
     SymmID       Attachment  Model     Version  Size (MB)  Devices   Devices
@@ -115,7 +115,7 @@ List all Pools from specific storage SID.
 
 returns array [return code, output]
 
->>> print my_vmax.lspools(108)[1]
+>>> print(my_vmax.lspools(108)[1])
 Symmetrix ID: 000000000108
                        S Y M M E T R I X   P O O L S
 ---------------------------------------------------------------------------
@@ -140,7 +140,7 @@ Get Initial Group Name full output by the WWN.
 
 returns array [return code, output]
 
->>> print my_vmax.ign('108', '10:23:45:67:89:0A:BC:DE')[1]
+>>> print(my_vmax.ign('108', '10:23:45:67:89:0A:BC:DE')[1])
 Symmetrix ID          : 000000000108
 Initiator Group Name
 --------------------
@@ -154,7 +154,7 @@ Get Initial Group Name, only the Initial Group Name.
 
 returns array [return code, output]
 
->>> print my_vmax.get_ign('108', '10:23:45:67:89:0A:BC:DE')[1]
+>>> print(my_vmax.get_ign('108', '10:23:45:67:89:0A:BC:DE')[1])
 IG_LNXDBSRV001
 
 
@@ -165,7 +165,7 @@ Get the Mask View Names with full informations using the Initiator Group Name.
 
 returns array [return code, output]
 
->>> print my_vmax.get_mvn('108', 'IG_DBSERVER_LINUX')[1]
+>>> print(my_vmax.get_mvn('108', 'IG_DBSERVER_LINUX')[1])
 Symmetrix ID          : 000000000108
 Initiator Group Name    : IG_LNXDBSRV001
 Last update time        : 12:46:36 PM on Tue Dec 09,2014
@@ -192,7 +192,7 @@ Get Mask View Name by the Initial Group Name.
 
 returns array [return code, output]
 
->>> print my_vmax.get_mvn('108', 'IG_DBSERVER_LINUX')[1:]
+>>> print(my_vmax.get_mvn('108', 'IG_DBSERVER_LINUX')[1:])
 MV_LNXDBSRV001
 
 
@@ -203,7 +203,7 @@ Get the full Storage Group Name information by the Mask View Name.
 
 returns array [return code, output]
 
->>> print my_vmax.sgn('168', 'MV_LNXDBSRV001')[1]
+>>> print(my_vmax.sgn('168', 'MV_LNXDBSRV001')[1])
 Symmetrix ID                : 000000000108
 Masking View Name           : MV_LNXDBSRV001
 Last update time            : 05:32:53 PM on Thu Nov 12,2015
@@ -243,7 +243,7 @@ Get the Storage Group Name by the Mask View Name
 
 returns array [return code, output]
 
->>> print my_vmax.get_sgn('108', 'MV_LNXDBSRV001')[1]
+>>> print(my_vmax.get_sgn('108', 'MV_LNXDBSRV001')[1])
 SG_LNXDBSRV001
 
 
@@ -312,7 +312,7 @@ environment or a secret store, never from source.
 List all pools informations.
 
 
->>> print vnx.pools()[1]
+>>> print(vnx.pools()[1])
 Pool Name:  P1SAS600K15
 Pool ID:  0
 Raid Type:  r_5
@@ -361,7 +361,7 @@ Return array with pool names
 Return all data about port list from storage
 
 
->>> print vnx.port_list_all()[1]
+>>> print(vnx.port_list_all()[1])
 Information about each HBA:
 HBA UID:                 C0:50:76:05:17:AA:00:2C:C0:50:76:05:17:AA:00:2C
 Server Name:             MYSERVER01
@@ -405,7 +405,7 @@ Information about each port of this HBA:
 
 Get all LUNs IDs used in the pool sorted.
 
->>> print vnx.get_luns('P1SAS600K15')[1]
+>>> print(vnx.get_luns('P1SAS600K15')[1])
 ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11' ...]
 
 
@@ -414,7 +414,7 @@ Get all LUNs IDs used in the pool sorted.
 Get information about specific LUN ID.
 
 
->>> print vnx.show_lun('3')[1]
+>>> print(vnx.show_lun('3')[1])
 LOGICAL UNIT NUMBER 3
 Name:  DB_LUN_3
 UID:  60:06:01:60:20:A0:2D:00:36:1B:B4:88:A3:A9:E1:11
@@ -452,7 +452,7 @@ Performance:  100.00
 
 Get the Hostname on storage by host WWN address.
 
->>> print vnx.get_hostname('C0:50:76:05:14:5F:00:30')[1]
+>>> print(vnx.get_hostname('C0:50:76:05:14:5F:00:30')[1])
 SERVER_DB02
 
 
@@ -460,7 +460,7 @@ SERVER_DB02
 
 Get the Storage Group Name on storage used by host WWN address.
 
->>> print vnx.get_stggroup('C0:50:76:05:14:5F:00:30')[1]
+>>> print(vnx.get_stggroup('C0:50:76:05:14:5F:00:30')[1])
 SG_SERVER_DB2
 
 
@@ -468,7 +468,7 @@ SG_SERVER_DB2
 
 Get all informations about the specific storage group name.
 
->>> print vnx.show_stggroup('SG_SERVER_DB2')[1]
+>>> print(vnx.show_stggroup('SG_SERVER_DB2')[1])
 Storage Group Name:    SG_SERVER_DB2
 Storage Group UID:     D2:F2:E2:05:89:2F:E3:11:B6:12:00:60:16:38:6D:4F
 HBA/SP Pairs:
@@ -508,7 +508,7 @@ Shareable:             YES
 
 Get all the HLU IDs in use on the Storage Group Name
 
->>> print vnx.get_hlu_stggroup('SG_SERVER_DB2')[1]
+>>> print(vnx.get_hlu_stggroup('SG_SERVER_DB2')[1])
 ['0', '1', '2', '3', '4', '5', '6']
 
 
@@ -556,7 +556,7 @@ List all available pools, full output.
 
 return [return code, output]
 
->>> print my_ds8k.lsextpool()[1]
+>>> print(my_ds8k.lsextpool()[1])
 Date/Time: January 21, 2016 10:34:07 AM BRST IBM DSCLI Version: 7.7.5.61 DS: IBM.2107-82BWXYZ
 Name ID stgtype rankgrp status availstor (2^30B) %allocated available reserved numvols
 ======================================================================================
@@ -571,7 +571,7 @@ P3   P3 fb            1  below             12123         65     12123        0  
 Get the list of hosts. If used with WWPN (optional) returns informations from
 specified WWPN host.
 
->>> print my_ds8k.lshostconnect('10234567890abcde')[1]
+>>> print(my_ds8k.lshostconnect('10234567890abcde')[1])
 Date/Time: January 21, 2016 10:36:55 AM BRST IBM DSCLI Version: 7.7.5.61 DS: IBM.2107-82BWXYZ
 Name                 ID   WWPN             HostType  Profile            portgrp volgrpID ESSIOport
 ==================================================================================================
@@ -584,7 +584,7 @@ LNXDBSRV001_TESTS    03DB 10234567890ABCDE LinuxRHEL Intel - Linux RHEL       0 
 
 Get the hostname from host by the WWPN.
 
->>> print my_ds8k.get_hostname('10234567890abcde')[1]
+>>> print(my_ds8k.get_hostname('10234567890abcde')[1])
 LNXDBSRV001_TESTS
 
 
@@ -593,7 +593,7 @@ LNXDBSRV001_TESTS
 
 Get the id from host by the WWPN.
 
->>> print my_ds8k.get_hostname('10234567890abcde')[1]
+>>> print(my_ds8k.get_hostname('10234567890abcde')[1])
 03DB
 
 
@@ -602,7 +602,7 @@ Get the id from host by the WWPN.
 
 Get the Volume Group ID from host by the WWPN.
 
->>> print my_ds8k.get_volgrpid('10234567890abcde')[1]
+>>> print(my_ds8k.get_volgrpid('10234567890abcde')[1])
 V334
 
 
@@ -622,7 +622,7 @@ ID use:
 
 IBM.DS8K.lsfbvol('-lss LSS_ID')
 
->>> print my_ds8k.lsfbvol('-lss 01')
+>>> print(my_ds8k.lsfbvol('-lss 01'))
 Date/Time: January 21, 2016 11:55:35 AM BRST IBM DSCLI Version: 7.7.5.61 DS: IBM.2107-82BWXYZ
 Name        ID   accstate datastate configstate deviceMTM datatype extpool cap (2^30B) cap (10^9B) cap (blocks)
 ===================================================================================================================
@@ -637,7 +637,7 @@ LUN_0102    0002 Online   Normal    Normal      2107-900  FB 512   P1           
 
 Create the fbvol(s) and allocate to the Volume Group.
 
->>> print my_ds8k.mkfbvol('P1', 50, 'LUN_', 'V334', '0100 0101 0102 0103')
+>>> print(my_ds8k.mkfbvol('P1', 50, 'LUN_', 'V334', '0100 0101 0102 0103'))
 FB volume 0100 successfully created.
 FB volume 0101 successfully created.
 FB volume 0102 successfully created.

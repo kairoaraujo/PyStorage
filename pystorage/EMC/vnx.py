@@ -1,13 +1,9 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-#
-#
 import re
 
 from pystorage import runsub
 
 
-class VNX(object):
+class VNX:
     """Class EMC.VNX() works with EMC VNX
 
     The default return for any command is an array:

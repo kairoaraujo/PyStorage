@@ -1,7 +1,3 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-#
-#
 """Each class against the vendor programs as real processes."""
 import os
 
