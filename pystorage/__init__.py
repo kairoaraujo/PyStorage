@@ -1,5 +1,4 @@
-from .EMC import VMAX
-from .EMC import VNX
+from .EMC import VMAX, VNX
 from .IBM import DS8K
 from .runsub import Result
 

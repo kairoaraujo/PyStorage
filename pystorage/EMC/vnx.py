@@ -15,7 +15,7 @@ class VNX:
     """
 
     def __init__(self, naviseccli_path, fst_address, sec_address='',
-                 user=None, password=None, scope='0'):
+                 user=None, password=None, scope='0') -> None:
         """:param naviseccli_path: Path installation of NAVISECCLI
         :param fst_address: address of the first storage processor
         :param sec_address: address of the second storage processor
@@ -35,12 +35,12 @@ class VNX:
         self.scope = scope
         self._secured = set()
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """:return: representation (<VNX>)."""
 
         return '<pystorage.EMC.VNX>'
 
-    def _init_vnx(self, address):
+    def _init_vnx(self, address) -> Result:
         """Write the security file entry of one storage processor.
 
         Without credentials the security file the operator already created
@@ -48,8 +48,8 @@ class VNX:
         refusal is returned so the command it was needed for does not run.
         """
 
-        if self.user is None or self.password is None \
-                or address in self._secured:
+        if (self.user is None or self.password is None
+                or address in self._secured):
             return Result(0)
 
         secured = runsub.cmd([self.naviseccli_path, '-h', address,
@@ -61,7 +61,7 @@ class VNX:
 
         return secured
 
-    def _run(self, *args, address=None, reads=False):
+    def _run(self, *args, address=None, reads=False) -> Result:
         addresses = [address or self.fst_address]
         if reads and self.sec_address:
             addresses.append(self.sec_address)
@@ -76,7 +76,7 @@ class VNX:
 
         return out
 
-    def _validate_wwn(self, wwn):
+    def _validate_wwn(self, wwn) -> Result:
         """Validate and format the WWN.
 
         :param wwn: the wwn information
@@ -87,11 +87,11 @@ class VNX:
         wwn = str(wwn).replace(':', '').upper()
 
         if not re.match(r'^[0-9A-F]{16}$', wwn):
-            return Result(1, '', 'Invalid WWN: {0}'.format(wwn))
+            return Result(1, '', f'Invalid WWN: {wwn}')
 
         return Result(0, ':'.join(wwn[i:i + 2] for i in range(0, 16, 2)))
 
-    def _host_field(self, wwn, label):
+    def _host_field(self, wwn, label) -> Result:
         check_wwn = self._validate_wwn(wwn)
         if not check_wwn.ok:
             return check_wwn
@@ -117,9 +117,9 @@ class VNX:
             if wwn in (uid[:23], uid[24:]) and fields.get(label):
                 return Result(0, fields[label])
 
-        return Result(1, '', 'WWN {0} not found.'.format(wwn))
+        return Result(1, '', f'WWN {wwn} not found.')
 
-    def pools(self):
+    def pools(self) -> Result:
         """List all storage pools from VNX
 
         :return: Result with the output of storagepool -list
@@ -127,7 +127,7 @@ class VNX:
 
         return self._run('storagepool', '-list', reads=True)
 
-    def pool_list(self):
+    def pool_list(self) -> Result:
         """List the pool list names in one array.
 
         :return: Result with the list of pool names
@@ -142,7 +142,7 @@ class VNX:
                           for line in pools_out.output.split('\n')
                           if line.startswith('Pool Name:')])
 
-    def port_list_all(self):
+    def port_list_all(self) -> Result:
         """List all port (servers/hosts) from VNX configured.
 
         :return: Result with the output of port -list
@@ -150,7 +150,7 @@ class VNX:
 
         return self._run('port', '-list', reads=True)
 
-    def get_luns(self, pool_name):
+    def get_luns(self, pool_name) -> Result:
         """Get all LUNs IDs used by pool sorted.
 
         :param pool_name: the pool name see pool_list()
@@ -163,21 +163,21 @@ class VNX:
         if not list_luns_out.ok:
             return list_luns_out
 
-        luns_ids = []
-        for line in list_luns_out.output.split('\n'):
-            if line.startswith('LUNs:'):
-                for id_lines in line[len('LUNs:'):].split(','):
-                    if id_lines.strip().isdigit():
-                        luns_ids.append(id_lines.strip())
+        luns_ids = [
+            lun_id.strip()
+            for line in list_luns_out.output.split('\n')
+            if line.startswith('LUNs:')
+            for lun_id in line.removeprefix('LUNs:').split(',')
+            if lun_id.strip().isdigit()]
 
-        if len(luns_ids) == 0:
+        if not luns_ids:
             return Result(
                 1, list_luns_out.output,
-                'No LUNs found in Storage Pool \'{0}\''.format(pool_name))
+                f"No LUNs found in Storage Pool '{pool_name}'")
 
         return Result(0, sorted(luns_ids, key=int))
 
-    def show_lun(self, lun_id):
+    def show_lun(self, lun_id) -> Result:
         """Get information about specific LUN ID.
 
         :param lun_id: LUN ID (string)
@@ -186,7 +186,7 @@ class VNX:
 
         return self._run('lun', '-list', '-l', lun_id, reads=True)
 
-    def get_hostname(self, wwn):
+    def get_hostname(self, wwn) -> Result:
         """Get the Hostname on storage by host WWN address.
 
         :param wwn: WWN Address
@@ -195,7 +195,7 @@ class VNX:
 
         return self._host_field(wwn, 'Server Name')
 
-    def get_stggroup(self, wwn):
+    def get_stggroup(self, wwn) -> Result:
         """Get the Storage Group Name on storage used by host WWN address.
 
         :param wwn: WWN address
@@ -204,7 +204,7 @@ class VNX:
 
         return self._host_field(wwn, 'StorageGroup Name')
 
-    def show_stggroup(self, stggroup_name):
+    def show_stggroup(self, stggroup_name) -> Result:
         """Get all informations about the specific storage group name.
 
         :param stggroup_name: Storage Group Name
@@ -214,7 +214,7 @@ class VNX:
         return self._run('storagegroup', '-list', '-gname', stggroup_name,
                          reads=True)
 
-    def get_hlu_stggroup(self, stggroup_name):
+    def get_hlu_stggroup(self, stggroup_name) -> Result:
         """Get all the HLU IDs in use on the Storage Group Name
 
         :param stggroup_name: Storage Group Name
@@ -242,7 +242,7 @@ class VNX:
         return Result(0, hlu_list)
 
     def create_dev(self, address, lun_size, pool_name, lu, lun_name,
-                   lun_type="NonThin"):
+                   lun_type="NonThin") -> Result:
         """Create LUN on specific pool
 
         :param address: address of storage. None is the first address.
@@ -259,7 +259,7 @@ class VNX:
                          '-poolName', pool_name, '-aa', '1',
                          '-l', lu, '-name', lun_name, address=address)
 
-    def mapping_dev(self, stggroup, hlu, alu):
+    def mapping_dev(self, stggroup, hlu, alu) -> Result:
         """Add (Mapping) of LUN to Storage Group Name
 
         :param stggroup: Storage Group Name

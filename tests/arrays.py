@@ -1,12 +1,12 @@
 import json
 import os
-import shutil
 import stat
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
-TESTS = os.path.dirname(os.path.abspath(__file__))
+TESTS = Path(__file__).resolve().parent
 PROGRAMS = ('dscli', 'symcfg', 'symaccess', 'symconfigure', 'naviseccli')
 
 
@@ -18,42 +18,48 @@ class ArrayTestCase(unittest.TestCase):
     """
 
     def setUp(self):
-        self.home = tempfile.mkdtemp(prefix='pystorage ')
-        self.addCleanup(shutil.rmtree, self.home)
-        self.bin = os.path.join(self.home, 'bin')
-        os.mkdir(self.bin)
+        home = tempfile.TemporaryDirectory(prefix='pystorage ')
+        self.addCleanup(home.cleanup)
+        self.home = Path(home.name)
+        bin_dir = self.home / 'bin'
+        bin_dir.mkdir()
+        # PyStorage is given its paths as text, as a caller would.
+        self.bin = str(bin_dir)
 
         for program in PROGRAMS:
-            path = os.path.join(self.bin, program)
-            with open(path, 'w') as script:
-                script.write('#!{0}\nimport sys\nsys.path.insert(0, {1!r})\n'
-                             'import fakecli\nfakecli.main({2!r})\n'.format(
-                                 sys.executable, TESTS, program))
-            os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+            path = bin_dir / program
+            path.write_text(
+                f'#!{sys.executable}\nimport sys\n'
+                f'sys.path.insert(0, {str(TESTS)!r})\n'
+                f'import fakecli\nfakecli.main({program!r})\n')
+            path.chmod(path.stat().st_mode | stat.S_IXUSR)
 
-        self.profile = os.path.join(self.home, 'dscli.profile_wxyz')
-        open(self.profile, 'w').close()
+        self.profile = str(self.home / 'dscli.profile_wxyz')
+        Path(self.profile).touch()
 
         saved = dict(os.environ)
         self.addCleanup(lambda: (os.environ.clear(), os.environ.update(saved)))
-        os.environ['FAKECLI_STATE'] = self.home
+        os.environ['FAKECLI_STATE'] = str(self.home)
         os.environ.pop('FAKECLI_PASSWORD', None)
         os.environ.pop('FAKECLI_DOWN', None)
+
+    def program(self, name):
+        """Path of one vendor program."""
+
+        return str(Path(self.bin) / name)
 
     def commands(self):
         """Every command line the vendor programs received, oldest first."""
 
-        log = os.path.join(self.home, 'commands.log')
-        if not os.path.exists(log):
+        log = self.home / 'commands.log'
+        if not log.exists():
             return []
-        with open(log) as lines:
-            return [json.loads(line) for line in lines]
+        return [json.loads(line) for line in log.read_text().splitlines()]
 
     def state(self):
         """What the arrays hold, or None while nothing has changed them."""
 
-        path = os.path.join(self.home, 'state.json')
-        if not os.path.exists(path):
+        path = self.home / 'state.json'
+        if not path.exists():
             return None
-        with open(path) as saved:
-            return json.load(saved)
+        return json.loads(path.read_text())

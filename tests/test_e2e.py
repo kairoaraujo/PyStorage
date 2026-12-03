@@ -14,7 +14,7 @@ class TestProvisioning(ArrayTestCase):
 
     def test_vnx_new_lun_for_a_host(self):
         os.environ['FAKECLI_PASSWORD'] = 'from-the-vault'
-        vnx = pystorage.VNX(os.path.join(self.bin, 'naviseccli'),
+        vnx = pystorage.VNX(self.program('naviseccli'),
                             '10.0.0.1', '10.0.0.2',
                             user='operator', password='from-the-vault')
         wwn = 'C0:50:76:05:17:AA:00:2C'
@@ -47,7 +47,7 @@ class TestProvisioning(ArrayTestCase):
     def test_vnx_first_processor_down(self):
         os.environ['FAKECLI_PASSWORD'] = 'from-the-vault'
         os.environ['FAKECLI_DOWN'] = '10.0.0.1'
-        vnx = pystorage.VNX(os.path.join(self.bin, 'naviseccli'),
+        vnx = pystorage.VNX(self.program('naviseccli'),
                             '10.0.0.1', '10.0.0.2',
                             user='operator', password='from-the-vault')
 
@@ -65,7 +65,7 @@ class TestProvisioning(ArrayTestCase):
 
     def test_vnx_wrong_password_stops_the_job(self):
         os.environ['FAKECLI_PASSWORD'] = 'from-the-vault'
-        vnx = pystorage.VNX(os.path.join(self.bin, 'naviseccli'),
+        vnx = pystorage.VNX(self.program('naviseccli'),
                             '10.0.0.1', user='operator', password='guess')
 
         self.assertEqual(vnx.pool_list()[0], 1)
@@ -93,7 +93,7 @@ class TestProvisioning(ArrayTestCase):
         self.assertEqual(self.state()['symdevs'], 3)
 
     def test_ds8k_new_volumes_for_a_host(self):
-        ds8k = pystorage.DS8K(os.path.join(self.bin, 'dscli'), self.profile)
+        ds8k = pystorage.DS8K(self.program('dscli'), self.profile)
         wwpn = '10234567890abcde'
 
         code, volume_group, _ = ds8k.get_volgrpid(wwpn)

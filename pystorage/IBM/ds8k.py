@@ -49,7 +49,7 @@ class DS8K:
     Every command returns a pystorage.Result: (code, output, error).
     """
 
-    def __init__(self, dscli_bin, dscli_profile):
+    def __init__(self, dscli_bin, dscli_profile) -> None:
         """Required values:
 
         :param dscli_bin: Path of DSCLI binary
@@ -60,7 +60,7 @@ class DS8K:
         self.dscli_profile = dscli_profile
         self.base_cmd = [self.dscli_bin, '-cfg', self.dscli_profile]
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """Representation
 
         :return: representation (<DS8K>).
@@ -68,10 +68,10 @@ class DS8K:
 
         return '<pystorage.IBM.DS8K>'
 
-    def _run(self, *args):
+    def _run(self, *args) -> Result:
         return runsub.cmd(self.base_cmd + [str(arg) for arg in args])
 
-    def _host_field(self, wwpn, column):
+    def _host_field(self, wwpn, column) -> Result:
         found = self.lshostconnect(wwpn)
 
         if not found.ok:
@@ -79,18 +79,18 @@ class DS8K:
 
         if 'CMUC00234I' in found.output:
             return Result(3, found.output,
-                          'No host connection has the WWPN {0}.'.format(wwpn))
+                          f'No host connection has the WWPN {wwpn}.')
 
         # DSCLI can list more than one connection, so the row is chosen by
         # its WWPN and not by its place.
         for row in _table(found.output):
-            if row.get('WWPN', '').upper() == str(wwpn).upper() \
-                    and row.get(column):
+            if (row.get('WWPN', '').upper() == str(wwpn).upper()
+                    and row.get(column)):
                 return Result(0, row[column])
 
         return Result(1, found.output, 'Unexpected lshostconnect output')
 
-    def lsextpool(self, args=''):
+    def lsextpool(self, args='') -> Result:
         """Get the available pools on DS.
 
         :param args: use to pass some arguments such as -l .
@@ -100,7 +100,7 @@ class DS8K:
 
         return self._run('lsextpool', *shlex.split(args))
 
-    def lshostconnect(self, wwpn=None):
+    def lshostconnect(self, wwpn=None) -> Result:
         """Get the list of hosts.
 
         If used with WWPN return informations from specified WWPN host.
@@ -115,7 +115,7 @@ class DS8K:
 
         return self._run('lshostconnect', '-wwpn', wwpn)
 
-    def get_hostname(self, wwpn):
+    def get_hostname(self, wwpn) -> Result:
         """Get the hostname from host by the WWPN.
 
         :param wwpn: The WWPN from the host that you want to get the name.
@@ -125,7 +125,7 @@ class DS8K:
 
         return self._host_field(wwpn, 'Name')
 
-    def get_id(self, wwpn):
+    def get_id(self, wwpn) -> Result:
         """Get the ID from host by the WWPN.
 
         :param wwpn: The WWPN from the host that you want to get the ID.
@@ -135,7 +135,7 @@ class DS8K:
 
         return self._host_field(wwpn, 'ID')
 
-    def get_volgrpid(self, wwpn):
+    def get_volgrpid(self, wwpn) -> Result:
         """Get the Volume Group ID from host by the WWPN.
 
         :param wwpn: The WWPN from the host that you want to get the Vol Group
@@ -146,7 +146,7 @@ class DS8K:
 
         return self._host_field(wwpn, 'volgrpID')
 
-    def lsfbvol(self, args=''):
+    def lsfbvol(self, args='') -> Result:
         """List all fixed block volumes in a storage.
 
         Arguments can be used IBM.DS8K.lsfbvol('args')
@@ -167,7 +167,7 @@ class DS8K:
 
         return self._run('lsfbvol', *shlex.split(args))
 
-    def mkfbvol(self, pool, size, prefix, vol_group, address):
+    def mkfbvol(self, pool, size, prefix, vol_group, address) -> Result:
         """Create the fbvol(s) and allocate to the Volume Group.
 
         :param pool: the extpool option
@@ -181,11 +181,11 @@ class DS8K:
         """
 
         return self._run('mkfbvol', '-extpool', pool, '-cap', size,
-                         '-name', '{0}_#h'.format(prefix), '-eam',
+                         '-name', f'{prefix}_#h', '-eam',
                          'rotateexts', '-sam', 'ese', '-volgrp', vol_group,
                          *shlex.split(str(address)))
 
-    def chvolgrp(self, vol_address, vol_group):
+    def chvolgrp(self, vol_address, vol_group) -> Result:
         """Add a volume in another volume group.
 
         :param vol_address: volume addres from the LUN

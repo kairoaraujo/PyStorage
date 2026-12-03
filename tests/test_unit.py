@@ -1,24 +1,20 @@
-import os
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import pystorage
-from pystorage import Result
-from pystorage import calc
-from pystorage import runsub
+from pystorage import Result, calc, runsub
 
-FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                        'fixtures')
+FIXTURES = Path(__file__).resolve().parent / 'fixtures'
 REFUSED = Result(1, '', 'refused')
 
 
 def sample(name):
     """Sample output of a vendor command, taken from the README."""
 
-    with open(os.path.join(FIXTURES, name + '.txt')) as text:
-        return text.read()
+    return (FIXTURES / f'{name}.txt').read_text()
 
 
 def answers(*results):
@@ -121,9 +117,10 @@ class TestDS8K(unittest.TestCase):
 
     def test_the_row_is_chosen_by_its_wwpn(self):
         lines = sample('lshostconnect').split('\n')
-        other = lines[3].replace('LNXDBSRV001_TESTS', 'OTHER_HOST       ') \
-            .replace('10234567890ABCDE', 'FFFFFFFFFFFFFFFF') \
-            .replace('V334', 'V999')
+        other = (lines[3]
+                 .replace('LNXDBSRV001_TESTS', 'OTHER_HOST       ')
+                 .replace('10234567890ABCDE', 'FFFFFFFFFFFFFFFF')
+                 .replace('V334', 'V999'))
         table = '\n'.join(lines[:3] + [other, lines[3], ''])
         with answers(Result(0, table), Result(0, table)):
             self.assertEqual(self.ds8k.get_volgrpid('10234567890abcde'),

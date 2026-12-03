@@ -1,8 +1,7 @@
 import re
 import shlex
 
-from pystorage import calc
-from pystorage import runsub
+from pystorage import calc, runsub
 from pystorage.runsub import Result
 
 
@@ -15,21 +14,21 @@ class VMAX:
     Every command returns a pystorage.Result: (code, output, error).
     """
 
-    def __init__(self, symcli_path):
+    def __init__(self, symcli_path) -> None:
         """:param symcli_path: Path installation of SYMCLI"""
 
         self.symcli_path = symcli_path
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         """:return: representation (<VMAX>)."""
 
         return '<pystorage.EMC.VMAX>'
 
-    def _run(self, program, *args):
-        return runsub.cmd(['{0}/{1}'.format(self.symcli_path, program)] +
+    def _run(self, program, *args) -> Result:
+        return runsub.cmd([f'{self.symcli_path}/{program}'] +
                           [str(arg) for arg in args])
 
-    def list(self):
+    def list(self) -> Result:
         """Get informations about all available Storages
 
         :return: Result with the list of storages
@@ -37,7 +36,7 @@ class VMAX:
 
         return self._run('symcfg', 'list')
 
-    def lspools(self, sid, args=''):
+    def lspools(self, sid, args='') -> Result:
         """List all available pools on VMAX.
 
         :param sid: Identification of VMAX (SID)
@@ -55,7 +54,7 @@ class VMAX:
         return Result(0, lspools_out.output.split('Legend:')[0],
                       lspools_out.error)
 
-    def ign(self, sid, wwn):
+    def ign(self, sid, wwn) -> Result:
         """Get Initial Group Name (IGN) full output by the WWN.
 
         :param sid: Identification of VMAX (SID).
@@ -67,7 +66,7 @@ class VMAX:
         return self._run('symaccess', '-sid', sid, '-type', 'init', 'list',
                          '-wwn', wwn)
 
-    def get_ign(self, sid, wwn):
+    def get_ign(self, sid, wwn) -> Result:
         """Get the Initiator Group Name by the WWN.
 
         :param sid: Identification of VMAX (SID).
@@ -89,7 +88,7 @@ class VMAX:
 
         return Result(0, name.group(1))
 
-    def mvn(self, sid, ign):
+    def mvn(self, sid, ign) -> Result:
         """Get the Mask View Names informations by the Initiator Group Name.
 
         :param sid: Identification of VMAX (SID).
@@ -101,7 +100,7 @@ class VMAX:
         return self._run('symaccess', '-sid', sid, '-type', 'init', 'show',
                          ign)
 
-    def get_mvn(self, sid, ign):
+    def get_mvn(self, sid, ign) -> Result:
         """Get the Mask View Names by Initiator Group Name.
 
         :param sid: Identification of VMAX (SID).
@@ -126,7 +125,7 @@ class VMAX:
         # SYMCLI writes None in an empty list.
         return Result(0, [name for name in names if name != 'None'])
 
-    def sgn(self, sid, mvn):
+    def sgn(self, sid, mvn) -> Result:
         """Get the Storage Group Name by the Mask View Name.
 
         :param sid: Identification of VMAX (SID).
@@ -137,7 +136,7 @@ class VMAX:
 
         return self._run('symaccess', '-sid', sid, 'show', 'view', mvn)
 
-    def get_sgn(self, sid, mvn):
+    def get_sgn(self, sid, mvn) -> Result:
         """Get the Storage Group Name by the Mask View Name.
 
         :param sid: Identification of VMAX (SID).
@@ -159,7 +158,7 @@ class VMAX:
         return Result(0, name.group(1))
 
     def create_dev(self, sid, count, lun_size, member_size, lun_type, pool,
-                   sgn, action='prepare'):
+                   sgn, action='prepare') -> Result:
         """Create device(s) for Storage Group Name.
 
         :param sid: Identification of VMAX (SID)
@@ -174,7 +173,7 @@ class VMAX:
         :return: Result with the output of allocation
         """
 
-        if (action != 'prepare') and (action != 'commit'):
+        if action not in ('prepare', 'commit'):
             return Result(
                 1, '', 'The parameter action need to be prepare or commit.')
 
@@ -184,7 +183,7 @@ class VMAX:
         for name in (pool, sgn):
             if not re.match(r'^[\w.-]+$', str(name)):
                 return Result(1, '',
-                              'The name {0!r} is not valid.'.format(name))
+                              f'The name {name!r} is not valid.')
 
         # convert size GB to CYL
         lun_size = calc.gb2cyl(int(lun_size))
@@ -192,18 +191,17 @@ class VMAX:
         count = int(count)
 
         if lun_type == 'meta':
-            create_dev_text = 'create dev count={0}, size={1} CYL, ' \
-                              'emulation=FBA, config=TDEV, ' \
-                              'meta_member_size={2} CYL, ' \
-                              'meta_config=striped, binding to pool={3}, ' \
-                              'sg={4} ;'.format(count, lun_size, member_size,
-                                                pool, sgn)
+            create_dev_text = (
+                f'create dev count={count}, size={lun_size} CYL, '
+                'emulation=FBA, config=TDEV, '
+                f'meta_member_size={member_size} CYL, meta_config=striped, '
+                f'binding to pool={pool}, sg={sgn} ;')
 
         elif lun_type == 'regular':
-            create_dev_text = 'create dev count={0}, size={1} CYL, ' \
-                              'emulation=FBA , config=TDEV , ' \
-                              'binding to pool={2}, sg={3} ;'.format(
-                                  count, lun_size, pool, sgn)
+            create_dev_text = (
+                f'create dev count={count}, size={lun_size} CYL, '
+                'emulation=FBA , config=TDEV , '
+                f'binding to pool={pool}, sg={sgn} ;')
 
         else:
             return Result(

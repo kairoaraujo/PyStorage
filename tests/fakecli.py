@@ -9,11 +9,11 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
-FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                        'fixtures')
-STATE_DIR = os.environ['FAKECLI_STATE']
-STATE_FILE = os.path.join(STATE_DIR, 'state.json')
+FIXTURES = Path(__file__).resolve().parent / 'fixtures'
+STATE_DIR = Path(os.environ['FAKECLI_STATE'])
+STATE_FILE = STATE_DIR / 'state.json'
 
 KNOWN_WWPN = '10234567890ABCDE'
 DSCLI_HEADER = ('Date/Time: January 21, 2016 10:36:55 AM BRST IBM DSCLI '
@@ -21,14 +21,12 @@ DSCLI_HEADER = ('Date/Time: January 21, 2016 10:36:55 AM BRST IBM DSCLI '
 
 
 def fixture(name):
-    with open(os.path.join(FIXTURES, name + '.txt')) as sample:
-        return sample.read()
+    return (FIXTURES / f'{name}.txt').read_text()
 
 
 def load():
-    if os.path.exists(STATE_FILE):
-        with open(STATE_FILE) as saved:
-            return json.load(saved)
+    if STATE_FILE.exists():
+        return json.loads(STATE_FILE.read_text())
     return {
         'security': [],
         'symdevs': 0,
@@ -43,8 +41,7 @@ def load():
 
 
 def save(state):
-    with open(STATE_FILE, 'w') as saved:
-        json.dump(state, saved)
+    STATE_FILE.write_text(json.dumps(state))
 
 
 def fail(message, code=1):
@@ -57,7 +54,7 @@ def option(args, name):
 
 
 def dscli(args, state):
-    if args[:1] != ['-cfg'] or not os.path.exists(args[1]):
+    if args[:1] != ['-cfg'] or not Path(args[1]).exists():
         fail('CMUN00019E dscli: The profile could not be read.', 2)
     command, rest = args[2], args[3:]
 
@@ -78,11 +75,11 @@ def dscli(args, state):
             fail('CMUN02282E mkfbvol: a volume ID is required.', 2)
         sys.stdout.write(DSCLI_HEADER)
         for address in addresses:
-            print('CMUC00025I mkfbvol: FB volume {0} successfully '
-                  'created.'.format(address))
+            print(f'CMUC00025I mkfbvol: FB volume {address} successfully '
+                  'created.')
     elif command == 'chvolgrp':
-        print(DSCLI_HEADER + 'CMUC00031I chvolgrp: Volume group {0} '
-              'successfully modified.'.format(rest[-1]))
+        print(DSCLI_HEADER + f'CMUC00031I chvolgrp: Volume group {rest[-1]} '
+              'successfully modified.')
     else:
         fail('CMUN00002E dscli: Unknown command.', 2)
 
@@ -144,8 +141,8 @@ def naviseccli(args, state):
             fail('Invalid username, password and/or scope.')
         state['security'].append(address)
         return
-    if 'FAKECLI_PASSWORD' in os.environ and \
-            address not in state['security']:
+    if ('FAKECLI_PASSWORD' in os.environ
+            and address not in state['security']):
         fail('Security file not found. Already removed or check -secfilepath '
              'option.')
 
@@ -176,7 +173,7 @@ def naviseccli(args, state):
         print(head.replace('SG_SERVER_DB2', option(rest, '-gname')) +
               '  HLU Number     ALU Number\n  ----------     ----------')
         for hlu, alu in pairs:
-            print('    {0}               {1}'.format(hlu, alu))
+            print(f'    {hlu}               {alu}')
         print('Shareable:             YES')
     elif command == 'storagegroup' and rest[0] == '-addhlu':
         pairs = state['groups'].get(option(rest, '-gname'))
@@ -193,7 +190,7 @@ def naviseccli(args, state):
 
 
 def main(name):
-    with open(os.path.join(STATE_DIR, 'commands.log'), 'a') as log:
+    with (STATE_DIR / 'commands.log').open('a') as log:
         log.write(json.dumps([name] + sys.argv[1:]) + '\n')
 
     state = load()

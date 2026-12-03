@@ -9,7 +9,7 @@ class TestDS8K(ArrayTestCase):
 
     def setUp(self):
         super().setUp()
-        self.ds8k = pystorage.DS8K(os.path.join(self.bin, 'dscli'),
+        self.ds8k = pystorage.DS8K(self.program('dscli'),
                                    self.profile)
 
     def test_listings(self):
@@ -39,8 +39,8 @@ class TestDS8K(ArrayTestCase):
         self.assertIn('ffffffffffffffff', out.error)
 
     def test_missing_profile(self):
-        ds8k = pystorage.DS8K(os.path.join(self.bin, 'dscli'),
-                              os.path.join(self.home, 'no such profile'))
+        ds8k = pystorage.DS8K(self.program('dscli'),
+                              str(self.home / 'no such profile'))
         out = ds8k.get_volgrpid('10234567890abcde')
         self.assertEqual(out.code, 2)
         self.assertIn('CMUN00019E', out.error)
@@ -128,7 +128,7 @@ class TestVNX(ArrayTestCase):
 
     def setUp(self):
         super().setUp()
-        self.vnx = pystorage.VNX(os.path.join(self.bin, 'naviseccli'),
+        self.vnx = pystorage.VNX(self.program('naviseccli'),
                                  '10.0.0.1')
 
     def test_pools_and_luns(self):

@@ -1,4 +1,5 @@
 import subprocess
+from collections.abc import Sequence
 from typing import Any, NamedTuple
 
 # A vendor CLI waits forever on an array it cannot reach. Raise this before
@@ -25,11 +26,11 @@ class Result(NamedTuple):
     error: str = ''
 
     @property
-    def ok(self):
+    def ok(self) -> bool:
         return self.code == 0
 
 
-def cmd(command_line):
+def cmd(command_line: Sequence[str]) -> Result:
     """Execute the command using subprocess.
 
     The command is never given to a shell, so an argument is passed to the
@@ -47,7 +48,8 @@ def cmd(command_line):
                            capture_output=True,
                            timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
-        return Result(124, '', 'No answer after {0} seconds: {1}'.format(
-            TIMEOUT, command_line[0]))
+        return Result(
+            124, '',
+            f'No answer after {TIMEOUT} seconds: {command_line[0]}')
 
     return Result(c.returncode, c.stdout, c.stderr)

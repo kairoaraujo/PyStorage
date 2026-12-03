@@ -1,4 +1,4 @@
-def gb2cyl(size):
+def gb2cyl(size: int) -> int:
     """This function calculate the number of cylinders.
 
     A LUN has 54620 cylinders for each 50GB, 10924 for each 10GB of what is
