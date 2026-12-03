@@ -2,8 +2,8 @@
 Python Storage Disk Toolkit (PyStorage)
 =======================================
 
-.. image:: https://travis-ci.org/kairoaraujo/PyStorage.svg?branch=master
-    :target: https://travis-ci.org/kairoaraujo/PyStorage
+.. image:: https://github.com/somethingwithproof/PyStorage/actions/workflows/ci.yml/badge.svg
+    :target: https://github.com/somethingwithproof/PyStorage/actions/workflows/ci.yml
 
 :PyStorage:   Python Storage Disk Toolkit
 :Copyright:   Copyright (c) 2016  Kairo Araujo <kairo@kairo.eti.br>
@@ -37,7 +37,7 @@ Table of support:
 Requirements
 ============
 
-* Python >=2.7
+* Python >=3.11
 
 
 Install
@@ -57,7 +57,7 @@ Download the package on https://pypi.python.org/pypi/PyStorage/
 
     $ tar xvzf PyStorage-X.Y.tar.gz
     $ cd PyStorage-X.Y
-    $ python setup.py install
+    $ pip install .
 
 Using
 =====
@@ -297,6 +297,15 @@ If return code is different of 0: [return code, 'data error', 'data'
 
 >>> import pystorage
 >>> vnx = pystorage.VNX('naviseccli', '10.0.0.1')
+
+This uses the NAVISECCLI security file of the user running the program.
+To have PyStorage write that file, pass the two storage processor addresses
+and the credentials. NAVISECCLI takes the password as an argument, so it is
+visible in the process list while the file is written; read it from the
+environment or a secret store, never from source.
+
+>>> vnx = pystorage.VNX('naviseccli', '10.0.0.1', '10.0.0.2',
+...                     user='operator', password=os.environ['VNX_PASSWORD'])
 
 * EMC.VNX.pools()
 
@@ -643,6 +652,26 @@ Add a volume in another volume group.
 Volume group V335 successfully modified.
 
 
+
+Developing
+==========
+
+The development tools are the ``dev`` dependency group of ``pyproject.toml``.
+
+.. code-block:: bash
+
+    $ uv sync                      # or: pip install --group dev -e .
+    $ uv run ruff check .
+    $ uv run coverage run -m pytest
+    $ uv run coverage report       # fails under 100% of lines and branches
+    $ uv run mutmut run            # mutation testing
+
+No array is needed to run the tests. ``tests/test_unit.py`` checks each
+command line and each parser. ``tests/test_integration.py`` and
+``tests/test_e2e.py`` run the classes against stand-ins for DSCLI, SYMCLI and
+NAVISECCLI (``tests/fakecli.py``) that answer with the sample output of this
+document, so they prove the calls and the parsing, not the behaviour of a
+real array.
 
 Contributing
 ============
