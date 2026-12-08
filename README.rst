@@ -2,8 +2,8 @@
 Python Storage Disk Toolkit (PyStorage)
 =======================================
 
-.. image:: https://github.com/somethingwithproof/PyStorage/actions/workflows/ci.yml/badge.svg
-    :target: https://github.com/somethingwithproof/PyStorage/actions/workflows/ci.yml
+.. image:: https://github.com/kairoaraujo/PyStorage/actions/workflows/ci.yml/badge.svg
+    :target: https://github.com/kairoaraujo/PyStorage/actions/workflows/ci.yml
 
 :PyStorage:   Python Storage Disk Toolkit
 :Copyright:   Copyright (c) 2016  Kairo Araujo <kairo@kairo.eti.br>

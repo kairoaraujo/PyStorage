@@ -198,4 +198,3 @@ def main(name):
      'symconfigure': symconfigure, 'naviseccli': naviseccli}[name](
          sys.argv[1:], state)
     save(state)
-
