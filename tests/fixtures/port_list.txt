@@ -1,0 +1,45 @@
+Information about each HBA:
+HBA UID:                 C0:50:76:05:17:AA:00:2C:C0:50:76:05:17:AA:00:2C
+Server Name:             MYSERVER01
+Server IP Address:       10.10.10.10
+HBA Model Description:
+HBA Vendor Description:
+HBA Device Driver Name:   N/A
+Information about each port of this HBA:
+    SP Name:               SP A
+    SP Port ID:            4
+    HBA Devicename:        N/A
+    Trusted:               NO
+    Logged In:             YES
+    Source ID:             3943170
+    Defined:               YES
+    Initiator Type:           3
+    StorageGroup Name:     SG_MYSERVER01
+
+    SP Name:               SP B
+    SP Port ID:            4
+    HBA Devicename:        N/A
+    Trusted:               NO
+    Logged In:             YES
+    Source ID:             3943170
+    Defined:               YES
+    Initiator Type:           3
+    StorageGroup Name:     SG_MYSERVER01
+
+Information about each HBA:
+HBA UID:                 C0:50:76:05:17:AA:00:2E:C0:50:76:05:17:AA:00:2E
+Server Name:             MYSERVER02
+Server IP Address:       10.10.10.11
+HBA Model Description:
+HBA Vendor Description:
+HBA Device Driver Name:   N/A
+Information about each port of this HBA:
+    SP Name:               SP A
+    SP Port ID:            5
+    HBA Devicename:        N/A
+    Trusted:               NO
+    Logged In:             YES
+    Source ID:             3943171
+    Defined:               YES
+    Initiator Type:           3
+    StorageGroup Name:     SG_MYSERVER02

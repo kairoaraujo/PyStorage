@@ -1,0 +1,71 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "PyStorage"
+dynamic = ["version"]
+description = "Python Storage Disk Toolkit (EMC VNX, EMC VMAX and IBM DS8K)"
+readme = "README.rst"
+requires-python = ">=3.11"
+license = "BSD-3-Clause"
+license-files = ["License.txt"]
+authors = [{ name = "Kairo Araujo", email = "kairo@kairo.eti.br" }]
+keywords = ["storage", "disk", "EMC", "VMAX", "VNX", "IBM", "DS8000", "DS8K"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX",
+    "Topic :: System :: Archiving",
+    "Topic :: System :: Hardware",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
+
+[project.urls]
+Homepage = "https://github.com/kairoaraujo/PyStorage/"
+
+[dependency-groups]
+dev = ["coverage>=7.6", "mutmut>=3.5", "pytest>=8", "ruff>=0.9"]
+
+[tool.setuptools]
+packages = ["pystorage", "pystorage.EMC", "pystorage.IBM"]
+
+[tool.setuptools.dynamic]
+version = { file = "pystorage/VERSION" }
+
+[tool.setuptools.package-data]
+pystorage = ["VERSION"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+branch = true
+source = ["pystorage"]
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+
+[tool.ruff]
+line-length = 79
+target-version = "py311"
+
+[tool.ruff.lint]
+# UP, PTH, SIM, C4, PIE, RET and PERF keep the code to current Python idioms.
+select = ["E", "F", "W", "B", "S", "I", "UP", "PTH", "SIM", "C4", "PIE", "RET",
+          "PERF"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert, start the stand-in programs and write them to a temp directory.
+"tests/*" = ["S101", "S105", "S106", "S603"]
+
+[tool.mutmut]
+paths_to_mutate = ["pystorage/"]
+tests_dir = ["tests/"]
+also_copy = ["pystorage/VERSION"]

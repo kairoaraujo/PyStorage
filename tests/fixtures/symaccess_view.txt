@@ -1,0 +1,30 @@
+Symmetrix ID                : 000000000108
+Masking View Name           : MV_LNXDBSRV001
+Last update time            : 05:32:53 PM on Thu Nov 12,2015
+View last update time       : 05:32:53 PM on Thu Nov 12,2015
+Initiator Group Name        : IG_LNXDBSRV001
+   Host Initiators
+     {
+       WWN  : 10234567890abcde
+              [alias: 10234567890abcde/10234567890abcde]
+     }
+Port Group Name             : PG_LNXDBSRV001_012A
+   Director Identification
+     {
+        Director
+      Ident  Port   WWN Port Name / iSCSI Target Name
+      ------ ---- -------------------------------------------------------
+      01-2A   000 500001234567890a
+     }
+Storage Group Name          : SG_LNXDBSRV001
+   Number of Storage Groups : 0
+   Storage Group Names      : None
+Sym                                        Host
+Dev     Dir:Port  Physical Device Name     Lun   Attr  Cap(MB)
+------  --------  -----------------------  ----  ----  -------
+00055   09F:000   Not Visible                 1              3
+00056   09F:000   Not Visible                 2              3
+00057   09F:000   Not Visible                 3              3
+00058   09F:000   Not Visible                 4              3
+                                                       -------
+Total Capacity                                              12

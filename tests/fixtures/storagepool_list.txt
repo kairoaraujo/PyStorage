@@ -1,0 +1,31 @@
+Pool Name:  P1SAS600K15
+Pool ID:  0
+Raid Type:  r_5
+Percent Full Threshold:  70
+Description:
+Disk Type:  SAS
+State:  Ready
+Status:  OK(0x0)
+Current Operation:  None
+Current Operation State:  N/A
+Current Operation Status:  N/A
+Current Operation Percent Completed:  0
+Raw Capacity (Blocks):  236411400960
+Raw Capacity (GBs):  112729.741
+User Capacity (Blocks):  188771917824
+User Capacity (GBs):  90013.465
+Consumed Capacity (Blocks):  187616231424
+Consumed Capacity (GBs):  89462.391
+Available Capacity (Blocks):  1155686400
+Available Capacity (GBs):  551.074
+Percent Full:  99.388
+Total Subscribed Capacity (Blocks):  189324546048
+Total Subscribed Capacity (GBs):  90276.979
+Percent Subscribed:  100.293
+Oversubscribed by (Blocks):  552628224
+Oversubscribed by (GBs):  263.514
+Disks:
+Bus 2 Enclosure 2 Disk 10
+Bus 2 Enclosure 2 Disk 12
+Bus 2 Enclosure 2 Disk 14
+Bus 3 Enclosure 3 Disk

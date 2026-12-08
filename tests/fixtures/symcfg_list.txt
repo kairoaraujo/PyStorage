@@ -1,0 +1,12 @@
+                                S Y M M E T R I X
+                                       Mcode    Cache      Num Phys  Num Symm
+    SymmID       Attachment  Model     Version  Size (MB)  Devices   Devices
+    000000000100 Local       VMAX-1    5876      114688         5     12361
+    000000000101 Local       VMAX-1    5876      300800        10     16190
+    000000000102 Local       VMAX20K   5876      421120        10     13957
+    000000000103 Local       VMAX20K   5876      360960         5     24325
+    000000000104 Local       VMAX40K   5876      368640        12      9249
+    000000000105 Local       VMAX200K  5977     3014656         2      2691
+    000000000106 Remote      VMAX20K   5876      360960         0      9588
+    000000000107 Remote      VMAX20K   5876      240640         0     11360
+    000000000108 Remote      VMAX20K   5876      120320         0      4640

@@ -1,0 +1,7 @@
+Date/Time: January 21, 2016 10:34:07 AM BRST IBM DSCLI Version: 7.7.5.61 DS: IBM.2107-82BWXYZ
+Name ID stgtype rankgrp status availstor (2^30B) %allocated available reserved numvols
+======================================================================================
+P0   P0 fb            0  below             14285         96     14285        0    2948
+P1   P1 fb            1  below             11737         96     11737        0    2878
+P2   P2 fb            0  below             11995         66     11995        0     341
+P3   P3 fb            1  below             12123         65     12123        0     422

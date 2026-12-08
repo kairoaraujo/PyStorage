@@ -1,7 +1,5 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
-#
-#
-from .EMC import VMAX
-from .EMC import VNX
+from .EMC import VMAX, VNX
 from .IBM import DS8K
+from .runsub import Result
+
+__all__ = ['VMAX', 'VNX', 'DS8K', 'Result']

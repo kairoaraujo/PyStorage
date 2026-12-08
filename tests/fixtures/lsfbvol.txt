@@ -1,0 +1,6 @@
+Date/Time: January 21, 2016 11:55:35 AM BRST IBM DSCLI Version: 7.7.5.61 DS: IBM.2107-82BWXYZ
+Name        ID   accstate datastate configstate deviceMTM datatype extpool cap (2^30B) cap (10^9B) cap (blocks)
+===================================================================================================================
+LUN_0100    0000 Online   Normal    Normal      2107-900  FB 512   P1             50.0           -    104857600
+LUN_0101    0001 Online   Normal    Normal      2107-900  FB 512   P1             50.0           -    104857600
+LUN_0102    0002 Online   Normal    Normal      2107-900  FB 512   P1             50.0           -    104857600

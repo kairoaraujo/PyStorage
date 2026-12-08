@@ -1,0 +1,4 @@
+Date/Time: January 21, 2016 10:36:55 AM BRST IBM DSCLI Version: 7.7.5.61 DS: IBM.2107-82BWXYZ
+Name                 ID   WWPN             HostType  Profile            portgrp volgrpID ESSIOport
+==================================================================================================
+LNXDBSRV001_TESTS    03DB 10234567890ABCDE LinuxRHEL Intel - Linux RHEL       0 V334     all

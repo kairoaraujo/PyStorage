@@ -1,0 +1,4 @@
+Symmetrix ID          : 000000000108
+Initiator Group Name
+--------------------
+IG_LNXDBSRV001

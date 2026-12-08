@@ -1,8 +1,36 @@
-#!/usr/bin/env python
-from __future__ import annotations
+import re
+import shlex
 
-from typing import List, Tuple
 from pystorage import runsub
+from pystorage.runsub import Result
+
+
+def _table(text):
+    """Read a DSCLI table into one dictionary for each row.
+
+    DSCLI pads every column to a fixed width, and a value can hold spaces
+    (the profile 'Intel - Linux RHEL'), so a value is cut out at the place
+    its heading starts, not counted off as the n-th word.
+    """
+
+    lines = text.split('\n')
+
+    for number, line in enumerate(lines):
+        if number > 0 and line and set(line) == {'='}:
+            header = lines[number - 1]
+            names = header.split()
+            starts = [found.start() for found in re.finditer(r'\S+', header)]
+            ends = starts[1:] + [None]
+
+            rows = []
+            for row in lines[number + 1:]:
+                if not row.strip():
+                    break
+                rows.append({name: row[start:end].strip() for name, start, end
+                             in zip(names, starts, ends, strict=True)})
+            return rows
+
+    return []
 
 
 class DS8K:
@@ -18,14 +46,10 @@ class DS8K:
     'http://www-01.ibm.com/support/knowledgecenter/#!/STUVMB/
     com.ibm.storage.ssic.help.doc/f2c_cliprofile_1yecd2.html'
 
-    The default return for any command is an array:
-    If command is OK:
-    [return code, output]
-    If command is not OK:
-    [return code, error, output]
+    Every command returns a pystorage.Result: (code, output, error).
     """
 
-    def __init__(self, dscli_bin: str, dscli_profile: str) -> None:
+    def __init__(self, dscli_bin, dscli_profile) -> None:
         """Required values:
 
         :param dscli_bin: Path of DSCLI binary
@@ -34,7 +58,7 @@ class DS8K:
 
         self.dscli_bin = dscli_bin
         self.dscli_profile = dscli_profile
-        self.base_cmd = f"{self.dscli_bin} -cfg {self.dscli_profile}"
+        self.base_cmd = [self.dscli_bin, '-cfg', self.dscli_profile]
 
     def __repr__(self) -> str:
         """Representation
@@ -42,100 +66,87 @@ class DS8K:
         :return: representation (<DS8K>).
         """
 
-        return "<pystorage.IBM.DS8K>"
+        return '<pystorage.IBM.DS8K>'
 
-    def _check_internal_rc(self, return_internal: List[str]) -> List[str]:
-        if "CMUC00234I" in return_internal[1].split("\n")[1]:
-            return [3, return_internal[1]]
+    def _run(self, *args) -> Result:
+        return runsub.cmd(self.base_cmd + [str(arg) for arg in args])
 
-        else:
-            return return_internal
+    def _host_field(self, wwpn, column) -> Result:
+        found = self.lshostconnect(wwpn)
 
-    def lsextpool(self, args: str = "") -> List[str]:
+        if not found.ok:
+            return found
+
+        if 'CMUC00234I' in found.output:
+            return Result(3, found.output,
+                          f'No host connection has the WWPN {wwpn}.')
+
+        # DSCLI can list more than one connection, so the row is chosen by
+        # its WWPN and not by its place.
+        for row in _table(found.output):
+            if (row.get('WWPN', '').upper() == str(wwpn).upper()
+                    and row.get(column)):
+                return Result(0, row[column])
+
+        return Result(1, found.output, 'Unexpected lshostconnect output')
+
+    def lsextpool(self, args='') -> Result:
         """Get the available pools on DS.
 
         :param args: use to pass some arguments such as -l .
 
-        :return: array as [return code, output].
+        :return: Result with the output of lsextpool.
         """
 
-        lsextpool_cmd = f"{self.base_cmd} lsextpool {args}"
-        lsextpool_out = runsub.cmd(lsextpool_cmd)
+        return self._run('lsextpool', *shlex.split(args))
 
-        return lsextpool_out
-
-    def lshostconnect(self, wwpn: str | None = None) -> List[str]:
+    def lshostconnect(self, wwpn=None) -> Result:
         """Get the list of hosts.
 
         If used with WWPN return informations from specified WWPN host.
 
         :param wwpn: optional.
 
-        :return: array as [return code, output].
+        :return: Result with the output of lshostconnect.
         """
 
         if wwpn is None:
-            lshostconnect_cmd = f"{self.base_cmd} lshostconnect"
-        else:
-            lshostconnect_cmd = f"{self.base_cmd} lshostconnect -wwpn {wwpn}"
+            return self._run('lshostconnect')
 
-        lshostconnect_out = runsub.cmd(lshostconnect_cmd)
+        return self._run('lshostconnect', '-wwpn', wwpn)
 
-        return lshostconnect_out
-
-    def get_hostname(self, wwpn: str = "") -> Tuple[int, str] | List[str]:
+    def get_hostname(self, wwpn) -> Result:
         """Get the hostname from host by the WWPN.
 
         :param wwpn: The WWPN from the host that you want to get the name.
 
-        :return: tuple as (return code, hostname) or List[str] as [return code, error, output].
+        :return: Result with the hostname.
         """
 
-        hostname_out = self.lshostconnect(wwpn)
-        hostname_out = self._check_internal_rc(hostname_out)
+        return self._host_field(wwpn, 'Name')
 
-        if hostname_out[0] == 0;        if hostname_out[0] == 0:
-            hostname_splitted = hostname_out[1].split("\n")[3].split()[0]
-            return hostname_out[0], hostname_splitted
-        else:
-            return hostname_out
+    def get_id(self, wwpn) -> Result:
+        """Get the ID from host by the WWPN.
 
-    def get_id(self, wwpn: str = "") -> Tuple[int, str] | List[str]:
-        """Get the hostname from host by the WWPN.
+        :param wwpn: The WWPN from the host that you want to get the ID.
 
-        :param wwpn: The WWPN from the host that you want to get the name.
-
-        :return: tuple as (return code, ID) or List[str] as [return code, error, output].
+        :return: Result with the ID.
         """
 
-        id_out = self.lshostconnect(wwpn)
-        id_out = self._check_internal_rc(id_out)
+        return self._host_field(wwpn, 'ID')
 
-        if id_out[0] == 0:
-            id_splitted = id_out[1].split("\n")[3].split()[1]
-            return id_out[0], id_splitted
-        else:
-            return id_out
-
-    def get_volgrpid(self, wwpn: str = "") -> Tuple[int, str] | List[str]:
+    def get_volgrpid(self, wwpn) -> Result:
         """Get the Volume Group ID from host by the WWPN.
 
         :param wwpn: The WWPN from the host that you want to get the Vol Group
         ID.
 
-        :return: tuple as (return code, volgrpid) or List[str] as [return code, error, output].
+        :return: Result with the Volume Group ID.
         """
 
-        volgrpid_out = self.lshostconnect(wwpn)
-        volgrpid_out = self._check_internal_rc(volgrpid_out)
+        return self._host_field(wwpn, 'volgrpID')
 
-        if volgrpid_out[0] == 0:
-            volgrpid_splitted = volgrpid_out[1].split("\n")[3].split()[-2]
-            return volgrpid_out[0], volgrpid_splitted
-        else:
-            return volgrpid_out
-
-    def lsfbvol(self, args: str = "") -> List[str]:
+    def lsfbvol(self, args='') -> Result:
         """List all fixed block volumes in a storage.
 
         Arguments can be used IBM.DS8K.lsfbvol('args')
@@ -145,38 +156,43 @@ class DS8K:
         - To get all volumes for a specific Volume Group use:
             IBM.DS8K.lsfbvol('-volgrp VOL_GROUP_ID')
 
-        - To get all volumes with IDs that contain the specified logical
+        - To get all  volumes with IDs that contain the specified logical
         subsystem ID use:
-            IBM.DS8K.lsfbvol('-lss LSS_ID'
+            IBM.DS8K.lsfbvol('-lss LSS_ID')
 
         :param args: optional parameters could be passed here
 
-        :return: array as [return code, output].
+        :return: Result with the output of lsfbvol.
         """
 
-        lsfbvol_cmd = f"{self.base_cmd} lsfbvol {args}"
-        lsfbvol_out = runsub.cmd(lsfbvol_cmd)
+        return self._run('lsfbvol', *shlex.split(args))
 
-        return lsfbvol_out
-
-    def mkfbvol(
-        self,
-        pool: str | None = None,
-        size: str | None = None,
-        prefix: str | None = None,
-        vol_group: str | None = None,
-        address: str | None = None,
-    ) -> List[str]:
+    def mkfbvol(self, pool, size, prefix, vol_group, address) -> Result:
         """Create the fbvol(s) and allocate to the Volume Group.
 
         :param pool: the extpool option
         :param size: the size in GB (without GB)
         :param prefix: the prefix used for LUN
         :param vol_group: the volume group to be allocated
-        :param address: the address for the LUNS (LSS)
+        :param address: the address for the LUNS (LSS). Several addresses
+                        are separated by spaces.
 
-        :return: array as [return code, output].
+        :return: Result with the output of mkfbvol.
         """
 
-        mkfbvol_cmd = (
-            f"{self.base_cmd} mkfbvol -extpool
+        return self._run('mkfbvol', '-extpool', pool, '-cap', size,
+                         '-name', f'{prefix}_#h', '-eam',
+                         'rotateexts', '-sam', 'ese', '-volgrp', vol_group,
+                         *shlex.split(str(address)))
+
+    def chvolgrp(self, vol_address, vol_group) -> Result:
+        """Add a volume in another volume group.
+
+        :param vol_address: volume addres from the LUN
+        :param vol_group: volume group ID
+
+        :return: Result with the output of chvolgrp.
+        """
+
+        return self._run('chvolgrp', '-action', 'add', '-volume',
+                         vol_address, vol_group)
